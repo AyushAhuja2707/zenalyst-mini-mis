@@ -1,0 +1,10 @@
+# Confidential: the brief says not to share the data or the assignment
+Zenalyst_MIS_Assignment_Data/
+Zenalyst_MIS_Assignment_Data.zip
+*.pdf
+
+# Generated
+*.db
+__pycache__/
+*.pyc
+out/

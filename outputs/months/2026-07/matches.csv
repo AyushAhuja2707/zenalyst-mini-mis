@@ -1,0 +1,592 @@
+match_id,left_source,left_id,right_source,right_id,match_type,confidence,reason
+M00001,sap,9000045124,tally,RCT-0411,exact,1.0,Reference INV-2111 in narration
+M00001,tally,RCT-0411,bank,T26070100001,exact,1.0,"Same amount, party and date window"
+M00002,sap,9000045155,tally,RCT-0412,exact,1.0,Reference INV-2124 in narration
+M00002,tally,RCT-0412,bank,T26070100002,exact,1.0,"Same amount, party and date window"
+M00003,sap,5100078276,tally,PMT-1791,exact,1.0,Reference SBC/897/26-27 in narration
+M00003,tally,PMT-1791,bank,T26070300007,exact,1.0,"Same amount, party and date window"
+M00004,sap,5100078234,tally,PMT-1792,exact,1.0,Reference SLSA/798/26-27 in narration
+M00004,tally,PMT-1792,bank,T26070300010,exact,1.0,"Same amount, party and date window"
+M00005,sap,5100078220,tally,PMT-1793,exact,1.0,Reference GPS/636/26-27 in narration
+M00005,tally,PMT-1793,bank,T26070300014,exact,1.0,"Same amount, party and date window"
+M00006,sap,5100078225,tally,PMT-1794,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00006,tally,PMT-1794,bank,T26070300019,exact,1.0,"Same amount, party and date window"
+M00007,sap,5100078379,tally,PMT-1795,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00007,tally,PMT-1795,bank,T26070300023,exact,1.0,"Same amount, party and date window"
+M00008,sap,5100078453,tally,PMT-1796,exact,1.0,Reference RKLC/807/26-27 in narration
+M00008,tally,PMT-1796,bank,T26070300027,exact,1.0,"Same amount, party and date window"
+M00009,sap,5100078237,tally,PMT-1797,exact,1.0,Reference PLS/365/26-27 in narration
+M00009,tally,PMT-1797,bank,T26070300045,exact,1.0,"Same amount, party and date window"
+M00010,sap,5100078242,tally,PMT-1798,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00010,tally,PMT-1798,bank,T26070300047,exact,1.0,"Same amount, party and date window"
+M00011,sap,9000045113,tally,RCT-0413,exact,1.0,Reference INV-2107 in narration; part payment
+M00011,tally,RCT-0413,bank,T26070200003,exact,1.0,"Same amount, party and date window"
+M00012,sap,5100078260,tally,PMT-1799,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00012,tally,PMT-1799,bank,T26070300006,exact,1.0,"Same amount, party and date window"
+M00013,sap,5100078206,tally,PMT-1800,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00013,tally,PMT-1800,bank,T26070300009,exact,1.0,"Same amount, party and date window"
+M00014,sap,5100078235,tally,PMT-1801,exact,1.0,Reference SLSA/800/26-27 in narration
+M00014,tally,PMT-1801,bank,T26070300011,exact,1.0,"Same amount, party and date window"
+M00015,sap,5100078248,tally,PMT-1802,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00015,tally,PMT-1802,bank,T26070300012,exact,1.0,"Same amount, party and date window"
+M00016,sap,5100078254,tally,PMT-1803,exact,1.0,Reference GPS/640/26-27 in narration
+M00016,tally,PMT-1803,bank,T26070300016,exact,1.0,"Same amount, party and date window"
+M00017,sap,5100078202,tally,PMT-1804,exact,1.0,Reference DPC/424/26-27 in narration
+M00017,tally,PMT-1804,bank,T26070300017,exact,1.0,"Same amount, party and date window"
+M00018,sap,5100078270,tally,PMT-1805,exact,1.0,Reference PTD/656/26-27 in narration
+M00018,tally,PMT-1805,bank,T26070300018,exact,1.0,"Same amount, party and date window"
+M00019,sap,5100078257,tally,PMT-1806,exact,1.0,Reference RKLC/795/26-27 in narration
+M00019,tally,PMT-1806,bank,T26070300021,exact,1.0,"Same amount, party and date window"
+M00020,sap,5100078422,tally,PMT-1807,exact,1.0,Reference RKLC/801/26-27 in narration
+M00020,tally,PMT-1807,bank,T26070300025,exact,1.0,"Same amount, party and date window"
+M00021,sap,5100078236,tally,PMT-1808,exact,1.0,Reference MSW/713/26-27 in narration
+M00021,tally,PMT-1808,bank,T26070300028,exact,1.0,"Same amount, party and date window"
+M00022,sap,5100078280,tally,PMT-1809,exact,1.0,Reference MSW/715/26-27 in narration
+M00022,tally,PMT-1809,bank,T26070300030,exact,1.0,"Same amount, party and date window"
+M00023,sap,5100078296,tally,PMT-1810,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00023,tally,PMT-1810,bank,T26070300032,exact,1.0,"Same amount, party and date window"
+M00024,sap,5100078299,tally,PMT-1811,exact,1.0,Reference MSW/720/26-27 in narration
+M00024,tally,PMT-1811,bank,T26070300033,exact,1.0,"Same amount, party and date window"
+M00025,sap,5100078313,tally,PMT-1812,exact,1.0,Reference MSW/724/26-27 in narration
+M00025,tally,PMT-1812,bank,T26070300035,exact,1.0,"Same amount, party and date window"
+M00026,sap,5100078333,tally,PMT-1813,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00026,tally,PMT-1813,bank,T26070300037,exact,1.0,"Same amount, party and date window"
+M00027,sap,5100078231,tally,PMT-1814,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00027,sap,5100078330,tally,PMT-1814,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00027,tally,PMT-1814,bank,T26070300038,exact,1.0,"Same amount, party and date window"
+M00028,sap,5100078286,tally,PMT-1815,exact,1.0,Reference PBBW/871/26-27 in narration
+M00028,tally,PMT-1815,bank,T26070300039,exact,1.0,"Same amount, party and date window"
+M00029,sap,5100078208,tally,PMT-1816,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00029,tally,PMT-1816,bank,T26070300041,exact,1.0,"Same amount, party and date window"
+M00030,sap,5100078356,tally,PMT-1817,exact,1.0,Reference CFW/892/26-27 in narration
+M00030,tally,PMT-1817,bank,T26070300042,exact,1.0,"Same amount, party and date window"
+M00031,sap,5100078303,tally,PMT-1818,exact,1.0,Reference SKE/351/26-27 in narration
+M00031,tally,PMT-1818,bank,T26070300044,exact,1.0,"Same amount, party and date window"
+M00032,sap,5100078323,tally,PMT-1819,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00032,tally,PMT-1819,bank,T26070800081,exact,1.0,"Same amount, party and date window"
+M00033,sap,5100078345,tally,PMT-1820,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00033,tally,PMT-1820,bank,T26070300049,exact,1.0,"Same amount, party and date window"
+M00034,sap,5100078390,tally,PMT-1821,exact,1.0,Reference NRL/897/26-27 in narration
+M00034,tally,PMT-1821,bank,T26070300050,exact,1.0,"Same amount, party and date window"
+M00035,sap,9000045162,tally,RCT-0414,exact,1.0,Reference INV-2128 in narration
+M00035,tally,RCT-0414,bank,T26070300005,exact,1.0,"Same amount, party and date window"
+M00036,sap,9000045102,tally,RCT-0415,exact,1.0,Reference INV-2102 in narration
+M00036,tally,RCT-0415,bank,T26070400052,exact,1.0,"Same amount, party and date window"
+M00037,sap,9000045122,tally,RCT-0416,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00037,sap,9000045127,tally,RCT-0416,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00037,tally,RCT-0416,bank,T26070200004,exact,1.0,"Same amount, party and date window"
+M00038,sap,9000045129,tally,RCT-0417,exact,1.0,Reference INV-2113 in narration
+M00038,tally,RCT-0417,bank,T26070400053,exact,1.0,"Same amount, party and date window"
+M00039,sap,5100078461,tally,PMT-1822,exact,1.0,Reference SDEC/366/26-27 in narration
+M00039,tally,PMT-1822,bank,T26070700068,exact,1.0,"Same amount, party and date window"
+M00040,sap,5100078424,tally,PMT-1823,exact,1.0,Reference SKE/357/26-27 in narration
+M00040,sap,5100078491,tally,PMT-1823,exact,1.0,Reference SKE/358/26-27 in narration
+M00040,tally,PMT-1823,bank,T26070700071,exact,1.0,"Same amount, party and date window"
+M00041,sap,5100078216,tally,PMT-1824,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00041,tally,PMT-1824,bank,T26070700075,exact,1.0,"Same amount, party and date window"
+M00042,sap,5100078283,tally,PMT-1825,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00042,tally,PMT-1825,bank,T26070700078,exact,1.0,"Same amount, party and date window"
+M00043,tally,PMT-1826,bank,T26070600057,exact,1.0,"Same amount, party and date window"
+M00044,sap,9000045151,tally,RCT-0418,exact,1.0,Reference INV-2122 in narration; part payment
+M00044,tally,RCT-0418,bank,T26070600054,exact,1.0,"Same amount, party and date window"
+M00045,sap,9000045105,tally,RCT-0419,exact,1.0,Reference INV-2103 in narration
+M00045,tally,RCT-0419,bank,T26070600055,fuzzy,0.8,One bank line for several vouchers
+M00046,sap,9000045185,tally,RCT-0420,exact,1.0,Reference INV-2140 in narration
+M00046,tally,RCT-0420,bank,T26070600055,fuzzy,0.8,One bank line for several vouchers
+M00047,sap,5100078240,tally,PMT-1827,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00047,tally,PMT-1827,bank,T26070700058,exact,1.0,"Same amount, party and date window"
+M00048,sap,5100078292,tally,PMT-1828,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00048,tally,PMT-1828,bank,T26070700059,exact,1.0,"Same amount, party and date window"
+M00049,sap,5100078245,tally,PMT-1829,exact,1.0,Reference MBB/856/26-27 in narration
+M00049,tally,PMT-1829,bank,T26070700060,exact,1.0,"Same amount, party and date window"
+M00050,sap,5100078340,tally,PMT-1830,exact,1.0,Reference GPS/645/26-27 in narration
+M00050,tally,PMT-1830,bank,T26070700062,exact,1.0,"Same amount, party and date window"
+M00051,sap,5100078211,tally,PMT-1831,exact,1.0,Reference NSRM/697/26-27 in narration
+M00051,tally,PMT-1831,bank,T26070700064,exact,1.0,"Same amount, party and date window"
+M00052,sap,5100078307,tally,PMT-1832,exact,1.0,Reference OSWS/470/26-27 in narration
+M00052,tally,PMT-1832,bank,T26070700065,exact,1.0,"Same amount, party and date window"
+M00053,sap,5100078385,tally,PMT-1833,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00053,sap,5100078475,tally,PMT-1833,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00053,tally,PMT-1833,bank,T26070700066,exact,1.0,"Same amount, party and date window"
+M00054,sap,5100078355,tally,PMT-1834,exact,1.0,Reference MSW/729/26-27 in narration
+M00054,tally,PMT-1834,bank,T26070900083,exact,1.0,"Same amount, party and date window"
+M00055,sap,5100078462,tally,PMT-1835,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00055,tally,PMT-1835,bank,T26070700069,exact,1.0,"Same amount, party and date window"
+M00056,sap,5100078304,tally,PMT-1836,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00056,tally,PMT-1836,bank,T26070700073,exact,1.0,"Same amount, party and date window"
+M00057,sap,5100078311,tally,PMT-1837,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00057,tally,PMT-1837,bank,T26070700074,exact,1.0,"Same amount, party and date window"
+M00058,sap,5100078214,tally,PMT-1838,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00058,tally,PMT-1838,bank,T26070700077,exact,1.0,"Same amount, party and date window"
+M00059,sap,5100078479,tally,PMT-1839,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00059,tally,PMT-1839,bank,T26071100098,exact,1.0,"Same amount, party and date window"
+M00060,tally,PMT-1840,bank,T26070700079,exact,1.0,"Same amount, party and date window"
+M00061,sap,9000045159,tally,RCT-0421,exact,1.0,Reference INV-2126 in narration
+M00061,tally,RCT-0421,bank,T26070600056,exact,1.0,"Same amount, party and date window"
+M00062,sap,5100078316,tally,PMT-1842,exact,1.0,Reference SLSA/812/26-27 in narration
+M00062,tally,PMT-1842,bank,T26071000087,exact,1.0,"Same amount, party and date window"
+M00063,sap,5100078395,tally,PMT-1843,exact,1.0,Reference MSW/730/26-27 in narration
+M00063,tally,PMT-1843,bank,T26071000090,exact,1.0,"Same amount, party and date window"
+M00064,sap,9000045186,tally,RCT-0422,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00064,tally,RCT-0422,bank,T26070900082,exact,1.0,"Same amount, party and date window"
+M00065,sap,5100078338,tally,PMT-1844,exact,1.0,Reference SBC/905/26-27 in narration
+M00065,tally,PMT-1844,bank,T26071000084,exact,1.0,"Same amount, party and date window"
+M00066,sap,5100078222,tally,PMT-1845,exact,1.0,Reference SLSA/795/26-27 in narration
+M00066,tally,PMT-1845,bank,T26071000086,exact,1.0,"Same amount, party and date window"
+M00067,sap,5100078430,tally,PMT-1846,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00067,tally,PMT-1846,bank,T26071000088,exact,1.0,"Same amount, party and date window"
+M00068,sap,5100078492,tally,PMT-1847,exact,1.0,Reference BPC/509/26-27 in narration
+M00068,tally,PMT-1847,bank,T26071000091,exact,1.0,"Same amount, party and date window"
+M00069,sap,5100078302,tally,PMT-1848,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00069,tally,PMT-1848,bank,T26071000093,exact,1.0,"Same amount, party and date window"
+M00070,sap,5100078221,tally,PMT-1849,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00070,tally,PMT-1849,bank,T26071000094,exact,1.0,"Same amount, party and date window"
+M00071,sap,5100078397,tally,PMT-1850,exact,1.0,Reference SSS/835/26-27 in narration
+M00071,tally,PMT-1850,bank,T26071000095,exact,1.0,"Same amount, party and date window"
+M00072,sap,5100078646,tally,PMT-1851,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00072,tally,PMT-1851,bank,T26071100099,exact,1.0,"Same amount, party and date window"
+M00073,sap,5100078647,tally,PMT-1852,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00073,tally,PMT-1852,bank,T26071100100,exact,1.0,"Same amount, party and date window"
+M00074,tally,PMT-1853,bank,T26071000096,exact,1.0,"Same amount, party and date window"
+M00075,sap,9000045177,tally,RCT-0423,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00075,tally,RCT-0423,bank,T26070800080,exact,1.0,"Same amount, party and date window"
+M00076,sap,5100078650,tally,PMT-1854,exact,1.0,Reference HEH/727/26-27 in narration
+M00076,tally,PMT-1854,bank,T26071100101,exact,1.0,"Same amount, party and date window"
+M00077,sap,5100078317,tally,PMT-1855,exact,1.0,Reference BTS/886/26-27 in narration
+M00077,sap,5100078350,tally,PMT-1855,exact,1.0,Reference BTS/889/26-27 in narration
+M00077,tally,PMT-1855,bank,T26071400120,exact,1.0,"Same amount, party and date window"
+M00078,sap,5100078489,tally,PMT-1856,exact,1.0,Reference RKLC/815/26-27 in narration
+M00078,tally,PMT-1856,bank,T26071400131,exact,1.0,"Same amount, party and date window"
+M00079,sap,5100078343,tally,PMT-1857,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00079,tally,PMT-1857,bank,T26071400137,exact,1.0,"Same amount, party and date window"
+M00080,sap,9000045140,tally,RCT-0424,exact,1.0,Reference INV-2118 in narration; part payment
+M00080,tally,RCT-0424,bank,T26071300102,fuzzy,0.8,"Same transaction, amounts differ (see exceptions)"
+M00081,sap,9000045172,tally,RCT-0425,exact,1.0,Reference INV-2132 in narration; part payment
+M00081,tally,RCT-0425,bank,T26071300103,exact,1.0,"Same amount, party and date window"
+M00082,sap,9000045163,tally,RCT-0426,exact,1.0,Reference INV-2129 in narration
+M00082,sap,9000045191,tally,RCT-0426,exact,1.0,Reference INV-2144 in narration
+M00082,tally,RCT-0426,bank,T26071300104,exact,1.0,"Same amount, party and date window"
+M00083,sap,9000045166,tally,RCT-0427,exact,1.0,Reference INV-2130 in narration
+M00083,tally,RCT-0427,bank,T26071300105,exact,1.0,"Same amount, party and date window"
+M00084,sap,9000045200,tally,RCT-0428,exact,1.0,Reference INV-2148 in narration
+M00084,tally,RCT-0428,bank,T26071100097,exact,1.0,"Same amount, party and date window"
+M00085,sap,5100078243,tally,PMT-1858,exact,1.0,Reference SBC/888/26-27 in narration
+M00085,tally,PMT-1858,bank,T26071400108,exact,1.0,"Same amount, party and date window"
+M00086,sap,5100078228,tally,PMT-1859,exact,1.0,Reference VST/712/26-27 in narration
+M00086,tally,PMT-1859,bank,T26071400109,exact,1.0,"Same amount, party and date window"
+M00087,sap,5100078394,tally,PMT-1860,exact,1.0,Reference VST/717/26-27 in narration
+M00087,tally,PMT-1860,bank,T26071400111,exact,1.0,"Same amount, party and date window"
+M00088,sap,5100078334,tally,PMT-1861,exact,1.0,Reference SLSA/814/26-27 in narration
+M00088,sap,5100078369,tally,PMT-1861,exact,1.0,Reference SLSA/815/26-27 in narration
+M00088,tally,PMT-1861,bank,T26071400112,exact,1.0,"Same amount, party and date window"
+M00089,sap,5100078273,tally,PMT-1862,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00089,tally,PMT-1862,bank,T26071400113,exact,1.0,"Same amount, party and date window"
+M00090,sap,5100078263,tally,PMT-1863,exact,1.0,Reference MBB/860/26-27 in narration
+M00090,tally,PMT-1863,bank,T26071400115,exact,1.0,"Same amount, party and date window"
+M00091,sap,5100078439,tally,PMT-1864,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00091,tally,PMT-1864,bank,T26071400117,exact,1.0,"Same amount, party and date window"
+M00092,sap,5100078329,tally,PMT-1865,exact,1.0,Reference GPS/641/26-27 in narration
+M00092,tally,PMT-1865,bank,T26071400119,exact,1.0,"Same amount, party and date window"
+M00093,sap,5100078269,tally,PMT-1866,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00093,tally,PMT-1866,bank,T26071400122,exact,1.0,"Same amount, party and date window"
+M00094,sap,5100078219,tally,PMT-1867,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00094,tally,PMT-1867,bank,T26071400123,exact,1.0,"Same amount, party and date window"
+M00095,sap,5100078251,tally,PMT-1868,exact,1.0,Reference PTD/655/26-27 in narration
+M00095,tally,PMT-1868,bank,T26071400125,exact,1.0,"Same amount, party and date window"
+M00096,sap,5100078363,tally,PMT-1869,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00096,tally,PMT-1869,bank,T26071400127,exact,1.0,"Same amount, party and date window"
+M00097,sap,5100078360,tally,PMT-1870,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00097,tally,PMT-1870,bank,T26071400128,exact,1.0,"Same amount, party and date window"
+M00098,sap,5100078460,tally,PMT-1871,exact,1.0,Reference RKLC/808/26-27 in narration
+M00098,tally,PMT-1871,bank,T26071400129,exact,1.0,"Same amount, party and date window"
+M00099,sap,5100078559,tally,PMT-1872,exact,1.0,Reference RKLC/826/26-27 in narration
+M00099,tally,PMT-1872,bank,T26072000176,exact,1.0,"Same amount, party and date window"
+M00100,sap,5100078595,tally,PMT-1873,exact,1.0,Reference RKLC/834/26-27 in narration
+M00100,tally,PMT-1873,bank,T26071600141,exact,1.0,"Same amount, party and date window"
+M00101,sap,5100078607,tally,PMT-1874,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00101,tally,PMT-1874,bank,T26071400132,exact,1.0,"Same amount, party and date window"
+M00102,sap,5100078387,tally,PMT-1875,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00102,tally,PMT-1875,bank,T26071400133,exact,1.0,"Same amount, party and date window"
+M00103,sap,5100078574,tally,PMT-1876,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00103,tally,PMT-1876,bank,T26071400134,exact,1.0,"Same amount, party and date window"
+M00104,sap,5100078246,tally,PMT-1877,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00104,tally,PMT-1877,bank,T26071400135,exact,1.0,"Same amount, party and date window"
+M00105,sap,5100078308,tally,PMT-1878,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00105,tally,PMT-1878,bank,T26071400136,exact,1.0,"Same amount, party and date window"
+M00106,sap,5100078232,tally,PMT-1879,exact,1.0,Reference PLS/364/26-27 in narration
+M00106,tally,PMT-1879,bank,T26071400138,exact,1.0,"Same amount, party and date window"
+M00107,tally,PMT-1880,bank,T26071500139,exact,1.0,"Same amount, party and date window"
+M00108,sap,9000045101,tally,RCT-0429,exact,1.0,Reference INV-2101 in narration
+M00108,tally,RCT-0429,bank,T26071400106,exact,1.0,"Same amount, party and date window"
+M00109,sap,9000045119,tally,RCT-0430,exact,1.0,Reference INV-2109 in narration
+M00109,tally,RCT-0430,bank,T26071400107,exact,1.0,"Same amount, party and date window"
+M00110,sap,5100078457,tally,PMT-1881,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00110,tally,PMT-1881,bank,T26071700143,exact,1.0,"Same amount, party and date window"
+M00111,sap,5100078203,tally,PMT-1882,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00111,tally,PMT-1882,bank,T26071700144,exact,1.0,"Same amount, party and date window"
+M00112,sap,5100078289,tally,PMT-1883,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00112,tally,PMT-1883,bank,T26071700145,exact,1.0,"Same amount, party and date window"
+M00113,sap,5100078376,tally,PMT-1884,exact,1.0,Reference SEC/615/26-27 in narration
+M00113,tally,PMT-1884,bank,T26071700151,exact,1.0,"Same amount, party and date window"
+M00114,sap,9000045196,tally,RCT-0431,exact,1.0,Reference INV-2146 in narration
+M00114,tally,RCT-0431,bank,T26071600140,exact,1.0,"Same amount, party and date window"
+M00115,sap,5100078320,tally,PMT-1885,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00115,tally,PMT-1885,bank,T26071700147,exact,1.0,"Same amount, party and date window"
+M00116,sap,5100078293,tally,PMT-1886,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00116,tally,PMT-1886,bank,T26071700148,exact,1.0,"Same amount, party and date window"
+M00117,sap,5100078374,tally,PMT-1887,exact,1.0,Reference AHS/884/26-27 in narration
+M00117,tally,PMT-1887,bank,T26071700150,exact,1.0,"Same amount, party and date window"
+M00118,sap,5100078281,tally,PMT-1888,exact,1.0,Reference DPC/426/26-27 in narration
+M00118,tally,PMT-1888,bank,T26071700152,fuzzy,0.8,"Same transaction, amounts differ (see exceptions)"
+M00119,sap,5100078336,tally,PMT-1889,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00119,tally,PMT-1889,bank,T26071700153,exact,1.0,"Same amount, party and date window"
+M00120,sap,5100078440,tally,PMT-1890,exact,1.0,Reference DPC/433/26-27 in narration
+M00120,tally,PMT-1890,bank,T26071700154,exact,1.0,"Same amount, party and date window"
+M00121,sap,5100078372,tally,PMT-1891,exact,1.0,Reference BTS/892/26-27 in narration
+M00121,tally,PMT-1891,bank,T26071700155,exact,1.0,"Same amount, party and date window"
+M00122,sap,5100078359,tally,PMT-1892,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00122,tally,PMT-1892,bank,T26071700156,exact,1.0,"Same amount, party and date window"
+M00123,sap,5100078496,tally,PMT-1893,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00123,tally,PMT-1893,bank,T26071700158,exact,1.0,"Same amount, party and date window"
+M00124,sap,5100078502,tally,PMT-1894,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00124,tally,PMT-1894,bank,T26071700159,exact,1.0,"Same amount, party and date window"
+M00125,sap,5100078583,tally,PMT-1895,exact,1.0,Reference RKLC/830/26-27 in narration
+M00125,tally,PMT-1895,bank,T26071700160,exact,1.0,"Same amount, party and date window"
+M00126,sap,5100078483,tally,PMT-1896,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00126,tally,PMT-1896,bank,T26072000177,exact,1.0,"Same amount, party and date window"
+M00127,sap,5100078470,tally,PMT-1897,exact,1.0,Reference CFW/896/26-27 in narration
+M00127,tally,PMT-1897,bank,T26071700162,exact,1.0,"Same amount, party and date window"
+M00128,sap,5100078619,tally,PMT-1898,exact,1.0,Reference SKE/365/26-27 in narration
+M00128,tally,PMT-1898,bank,T26071700164,exact,1.0,"Same amount, party and date window"
+M00129,sap,5100078294,tally,PMT-1899,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00129,sap,5100078464,tally,PMT-1899,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00129,tally,PMT-1899,bank,T26071700165,exact,1.0,"Same amount, party and date window"
+M00130,sap,5100078419,tally,PMT-1900,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00130,tally,PMT-1900,bank,T26071700166,exact,1.0,"Same amount, party and date window"
+M00131,sap,5100078444,tally,PMT-1901,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00131,tally,PMT-1901,bank,T26071700168,exact,1.0,"Same amount, party and date window"
+M00132,sap,9000045135,tally,RCT-0432,exact,1.0,Reference INV-2115 in narration
+M00132,tally,RCT-0432,bank,T26071700142,exact,1.0,"Same amount, party and date window"
+M00133,sap,5100078326,tally,PMT-1902,exact,1.0,Reference SBC/901/26-27 in narration
+M00133,tally,PMT-1902,bank,T26072100185,exact,1.0,"Same amount, party and date window"
+M00134,sap,5100078426,tally,PMT-1903,exact,1.0,Reference VST/720/26-27 in narration
+M00134,tally,PMT-1903,bank,T26072100188,exact,1.0,"Same amount, party and date window"
+M00135,sap,5100078278,tally,PMT-1904,exact,1.0,Reference SLSA/805/26-27 in narration
+M00135,tally,PMT-1904,bank,T26072100192,exact,1.0,"Same amount, party and date window"
+M00136,sap,5100078529,tally,PMT-1905,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00136,tally,PMT-1905,bank,T26072100201,exact,1.0,"Same amount, party and date window"
+M00137,sap,5100078348,tally,PMT-1906,exact,1.0,Reference SCH/489/26-27 in narration
+M00137,tally,PMT-1906,bank,T26072100212,exact,1.0,"Same amount, party and date window"
+M00138,tally,PMT-1907,bank,T26072000178,exact,1.0,"Same amount, party and date window"
+M00139,sap,9000045109,tally,RCT-0433,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00139,tally,RCT-0433,bank,T26072000172,fuzzy,0.8,"Same transaction, amounts differ (see exceptions)"
+M00140,sap,9000045190,tally,RCT-0434,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00140,tally,RCT-0434,bank,T26071800171,exact,1.0,"Same amount, party and date window"
+M00141,sap,9000045224,tally,RCT-0435,exact,1.0,Reference INV-2157 in narration
+M00141,tally,RCT-0435,bank,T26072000175,exact,1.0,"Same amount, party and date window"
+M00142,sap,5100078266,tally,PMT-1908,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00142,tally,PMT-1908,bank,T26072100181,exact,1.0,"Same amount, party and date window"
+M00143,sap,5100078291,tally,PMT-1909,exact,1.0,Reference SBC/898/26-27 in narration
+M00143,tally,PMT-1909,bank,T26072100183,exact,1.0,"Same amount, party and date window"
+M00144,sap,5100078406,tally,PMT-1910,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00144,tally,PMT-1910,bank,T26072100186,exact,1.0,"Same amount, party and date window"
+M00145,sap,5100078396,tally,PMT-1911,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00145,tally,PMT-1911,bank,T26072100187,exact,1.0,"Same amount, party and date window"
+M00146,sap,5100078466,tally,PMT-1912,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00146,tally,PMT-1912,bank,T26072100190,exact,1.0,"Same amount, party and date window"
+M00147,sap,5100078505,tally,PMT-1913,exact,1.0,Reference VST/728/26-27 in narration
+M00147,tally,PMT-1913,bank,T26072100191,exact,1.0,"Same amount, party and date window"
+M00148,sap,5100078417,tally,PMT-1914,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00148,tally,PMT-1914,bank,T26072100193,exact,1.0,"Same amount, party and date window"
+M00149,sap,5100078321,tally,PMT-1915,exact,1.0,Reference MBB/867/26-27 in narration
+M00149,tally,PMT-1915,bank,T26072100194,exact,1.0,"Same amount, party and date window"
+M00150,sap,5100078448,tally,PMT-1916,exact,1.0,Reference MBB/878/26-27 in narration
+M00150,tally,PMT-1916,bank,T26072100196,exact,1.0,"Same amount, party and date window"
+M00151,sap,5100078366,tally,PMT-1917,exact,1.0,Reference SEC/612/26-27 in narration
+M00151,sap,5100078414,tally,PMT-1917,exact,1.0,Reference SEC/619/26-27 in narration
+M00151,tally,PMT-1917,bank,T26072100197,exact,1.0,"Same amount, party and date window"
+M00152,sap,5100078450,tally,PMT-1918,exact,1.0,Reference BTS/899/26-27 in narration
+M00152,tally,PMT-1918,bank,T26072100199,exact,1.0,"Same amount, party and date window"
+M00153,sap,5100078486,tally,PMT-1919,exact,1.0,Reference HGAW/446/26-27 in narration
+M00153,tally,PMT-1919,bank,T26072100202,exact,1.0,"Same amount, party and date window"
+M00154,sap,5100078469,tally,PMT-1920,exact,1.0,Reference NSRM/712/26-27 in narration
+M00154,tally,PMT-1920,bank,T26072100203,exact,1.0,"Same amount, party and date window"
+M00155,sap,5100078488,tally,PMT-1921,exact,1.0,Reference OSWS/474/26-27 in narration
+M00155,tally,PMT-1921,bank,T26072100204,exact,1.0,"Same amount, party and date window"
+M00156,sap,5100078662,tally,PMT-1922,exact,1.0,Reference RKLC/839/26-27 in narration
+M00156,tally,PMT-1922,bank,T26072100205,exact,1.0,"Same amount, party and date window"
+M00157,sap,5100078688,tally,PMT-1923,exact,1.0,Reference MSW/737/26-27 in narration
+M00157,tally,PMT-1923,bank,T26072100207,exact,1.0,"Same amount, party and date window"
+M00158,sap,5100078526,tally,PMT-1924,exact,1.0,Reference SDEC/372/26-27 in narration
+M00158,tally,PMT-1924,bank,T26072100209,exact,1.0,"Same amount, party and date window"
+M00159,sap,5100078577,tally,PMT-1925,exact,1.0,Reference SKE/362/26-27 in narration
+M00159,tally,PMT-1925,bank,T26072100211,exact,1.0,"Same amount, party and date window"
+M00160,sap,5100078456,tally,PMT-1926,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00160,tally,PMT-1926,bank,T26072100213,exact,1.0,"Same amount, party and date window"
+M00161,sap,5100078485,tally,PMT-1927,exact,1.0,Reference RSR/522/26-27 in narration
+M00161,tally,PMT-1927,bank,T26072100214,exact,1.0,"Same amount, party and date window"
+M00162,sap,9000045151,tally,RCT-0436,fuzzy,0.85,"Party, amount (net of TDS) and date; part payment"
+M00162,tally,RCT-0436,bank,T26072100179,exact,1.0,"Same amount, party and date window"
+M00163,sap,9000045205,tally,RCT-0437,exact,1.0,Reference INV-2150 in narration; part payment
+M00163,tally,RCT-0437,bank,T26072000173,exact,1.0,"Same amount, party and date window"
+M00164,sap,9000045112,tally,RCT-0438,exact,1.0,Reference INV-2106 in narration
+M00164,tally,RCT-0438,bank,T26072100180,exact,1.0,"Same amount, party and date window"
+M00165,sap,9000045152,tally,RCT-0439,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00165,tally,RCT-0439,bank,T26072000174,exact,1.0,"Same amount, party and date window"
+M00166,sap,9000045137,tally,RCT-0440,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00166,tally,RCT-0440,bank,T26072500239,exact,1.0,"Same amount, party and date window"
+M00167,sap,5100078734,tally,PMT-1928,exact,1.0,Reference SKE/374/26-27 in narration
+M00167,tally,PMT-1928,bank,T26072400235,exact,1.0,"Same amount, party and date window"
+M00168,sap,9000045169,tally,RCT-0441,exact,1.0,Reference INV-2131 in narration
+M00168,tally,RCT-0441,bank,T26072300217,exact,1.0,"Same amount, party and date window"
+M00169,sap,5100078548,tally,PMT-1929,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00169,tally,PMT-1929,bank,T26072400220,exact,1.0,"Same amount, party and date window"
+M00170,sap,5100078352,tally,PMT-1930,exact,1.0,Reference VST/713/26-27 in narration
+M00170,tally,PMT-1930,bank,T26072400221,exact,1.0,"Same amount, party and date window"
+M00171,sap,5100078560,tally,PMT-1931,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00171,tally,PMT-1931,bank,T26072400223,exact,1.0,"Same amount, party and date window"
+M00172,sap,5100078388,tally,PMT-1932,exact,1.0,Reference MBB/870/26-27 in narration
+M00172,sap,5100078409,tally,PMT-1932,exact,1.0,Reference MBB/874/26-27 in narration
+M00172,sap,5100078478,tally,PMT-1932,exact,1.0,Reference MBB/881/26-27 in narration
+M00172,tally,PMT-1932,bank,T26072400224,exact,1.0,"Same amount, party and date window"
+M00173,sap,5100078357,tally,PMT-1933,exact,1.0,Reference AHS/881/26-27 in narration
+M00173,tally,PMT-1933,bank,T26072400226,exact,1.0,"Same amount, party and date window"
+M00174,sap,5100078427,tally,PMT-1934,exact,1.0,Reference AHS/886/26-27 in narration
+M00174,tally,PMT-1934,bank,T26072400227,exact,1.0,"Same amount, party and date window"
+M00175,sap,5100078433,tally,PMT-1935,exact,1.0,Reference AHS/890/26-27 in narration
+M00175,tally,PMT-1935,bank,T26072400229,exact,1.0,"Same amount, party and date window"
+M00176,sap,5100078404,tally,PMT-1936,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00176,tally,PMT-1936,bank,T26072400231,exact,1.0,"Same amount, party and date window"
+M00177,sap,5100078544,tally,PMT-1937,exact,1.0,Reference NSRM/719/26-27 in narration
+M00177,tally,PMT-1937,bank,T26072400232,exact,1.0,"Same amount, party and date window"
+M00178,sap,5100078567,tally,PMT-1938,exact,1.0,Reference SDEC/379/26-27 in narration
+M00178,tally,PMT-1938,bank,T26072400234,exact,1.0,"Same amount, party and date window"
+M00179,sap,5100078702,tally,PMT-1939,exact,1.0,Reference PBBW/881/26-27 in narration
+M00179,tally,PMT-1939,bank,T26072800249,exact,1.0,"Same amount, party and date window"
+M00180,sap,5100078522,tally,PMT-1940,exact,1.0,Reference TTM/779/26-27 in narration
+M00180,tally,PMT-1940,bank,T26072400237,exact,1.0,"Same amount, party and date window"
+M00181,sap,5100078393,tally,PMT-1941,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00181,tally,PMT-1941,bank,T26072400238,exact,1.0,"Same amount, party and date window"
+M00182,sap,9000045238,tally,RCT-0442,exact,1.0,Reference INV-2163 in narration
+M00182,tally,RCT-0442,bank,T26072400218,exact,1.0,"Same amount, party and date window"
+M00183,sap,9000045113,tally,RCT-0443,fuzzy,0.85,"Party, amount (net of TDS) and date; part payment"
+M00183,tally,RCT-0443,bank,T26072300216,exact,1.0,"Same amount, party and date window"
+M00184,sap,9000045179,tally,RCT-0444,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00184,sap,9000045208,tally,RCT-0444,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00184,tally,RCT-0444,bank,T26072200215,exact,1.0,"Same amount, party and date window"
+M00185,sap,9000045254,tally,RCT-0445,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00185,tally,RCT-0445,bank,T26072400219,exact,1.0,"Same amount, party and date window"
+M00186,sap,5100078872,tally,PMT-1942,exact,1.0,Reference HEH/740/26-27 in narration
+M00186,tally,PMT-1942,bank,T26072700244,exact,1.0,"Same amount, party and date window"
+M00187,sap,5100078875,tally,PMT-1943,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00187,tally,PMT-1943,bank,T26072700245,exact,1.0,"Same amount, party and date window"
+M00188,sap,5100078616,tally,PMT-1944,exact,1.0,Reference SBC/929/26-27 in narration
+M00188,tally,PMT-1944,bank,T26072800253,exact,1.0,"Same amount, party and date window"
+M00189,sap,5100078403,tally,PMT-1945,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00189,tally,PMT-1945,bank,T26072800262,exact,1.0,"Same amount, party and date window"
+M00190,sap,5100078743,tally,PMT-1946,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00190,tally,PMT-1946,bank,T26072800276,exact,1.0,"Same amount, party and date window"
+M00191,sap,5100078578,tally,PMT-1947,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00191,tally,PMT-1947,bank,T26072800286,exact,1.0,"Same amount, party and date window"
+M00192,sap,5100078541,tally,PMT-1948,exact,1.0,Reference NRL/902/26-27 in narration
+M00192,tally,PMT-1948,bank,T26072800288,exact,1.0,"Same amount, party and date window"
+M00193,sap,5100078876,tally,PMT-1949,exact,1.0,Reference HEH/742/26-27 in narration
+M00193,tally,PMT-1949,bank,T26072700246,exact,1.0,"Same amount, party and date window"
+M00194,sap,9000045227,tally,RCT-0446,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00194,tally,RCT-0446,bank,T26072700240,exact,1.0,"Same amount, party and date window"
+M00195,sap,9000045264,tally,RCT-0447,exact,1.0,Reference INV-2176 in narration
+M00195,tally,RCT-0447,bank,T26072700242,exact,1.0,"Same amount, party and date window"
+M00196,sap,5100078509,tally,PMT-1950,exact,1.0,Reference SBC/911/26-27 in narration
+M00196,tally,PMT-1950,bank,T26072800250,exact,1.0,"Same amount, party and date window"
+M00197,sap,5100078547,tally,PMT-1951,exact,1.0,Reference SBC/919/26-27 in narration
+M00197,tally,PMT-1951,bank,T26072800252,exact,1.0,"Same amount, party and date window"
+M00198,sap,5100078384,tally,PMT-1952,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00198,tally,PMT-1952,bank,T26072800255,exact,1.0,"Same amount, party and date window"
+M00199,sap,5100078418,tally,PMT-1953,exact,1.0,Reference KRMC/594/26-27 in narration
+M00199,tally,PMT-1953,bank,T26072800256,exact,1.0,"Same amount, party and date window"
+M00200,sap,5100078601,tally,PMT-1954,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00200,tally,PMT-1954,bank,T26072800258,exact,1.0,"Same amount, party and date window"
+M00201,sap,5100078429,tally,PMT-1955,exact,1.0,Reference SEC/621/26-27 in narration
+M00201,sap,5100078536,tally,PMT-1955,exact,1.0,Reference SEC/634/26-27 in narration
+M00201,tally,PMT-1955,bank,T26072800260,exact,1.0,"Same amount, party and date window"
+M00202,sap,5100078570,tally,PMT-1956,exact,1.0,Reference DPC/440/26-27 in narration
+M00202,tally,PMT-1956,bank,T26072800263,exact,1.0,"Same amount, party and date window"
+M00203,sap,5100078378,tally,PMT-1957,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00203,sap,5100078622,tally,PMT-1957,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00203,tally,PMT-1957,bank,T26072800264,exact,1.0,"Same amount, party and date window"
+M00204,sap,5100078511,tally,PMT-1958,exact,1.0,Reference PTD/661/26-27 in narration
+M00204,tally,PMT-1958,bank,T26072800266,exact,1.0,"Same amount, party and date window"
+M00205,sap,5100078381,tally,PMT-1959,exact,1.0,Reference NSRM/703/26-27 in narration
+M00205,tally,PMT-1959,bank,T26072800267,exact,1.0,"Same amount, party and date window"
+M00206,sap,5100078539,tally,PMT-1960,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00206,tally,PMT-1960,bank,T26072800269,exact,1.0,"Same amount, party and date window"
+M00207,sap,5100078400,tally,PMT-1961,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00207,tally,PMT-1961,bank,T26072800270,exact,1.0,"Same amount, party and date window"
+M00208,sap,5100078563,tally,PMT-1962,exact,1.0,Reference SDEC/376/26-27 in narration
+M00208,tally,PMT-1962,bank,T26072800271,exact,1.0,"Same amount, party and date window"
+M00209,sap,5100078710,tally,PMT-1963,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00209,tally,PMT-1963,bank,T26072800273,exact,1.0,"Same amount, party and date window"
+M00210,sap,5100078713,tally,PMT-1964,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00210,tally,PMT-1964,bank,T26072800274,exact,1.0,"Same amount, party and date window"
+M00211,sap,5100078557,tally,PMT-1965,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00211,tally,PMT-1965,bank,T26072800277,exact,1.0,"Same amount, party and date window"
+M00212,sap,5100078407,tally,PMT-1966,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00212,tally,PMT-1966,bank,T26072800279,exact,1.0,"Same amount, party and date window"
+M00213,sap,5100078531,tally,PMT-1967,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00213,tally,PMT-1967,bank,T26072800281,exact,1.0,"Same amount, party and date window"
+M00214,sap,5100078447,tally,PMT-1968,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00214,tally,PMT-1968,bank,T26072800283,exact,1.0,"Same amount, party and date window"
+M00215,sap,5100078589,tally,PMT-1969,exact,1.0,Reference TTM/782/26-27 in narration
+M00215,tally,PMT-1969,bank,T26072800284,exact,1.0,"Same amount, party and date window"
+M00216,sap,5100078518,tally,PMT-1970,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00216,tally,PMT-1970,bank,T26072800287,exact,1.0,"Same amount, party and date window"
+M00217,sap,5100078600,tally,PMT-1971,exact,1.0,Reference NRL/904/26-27 in narration
+M00217,tally,PMT-1971,bank,T26072800289,exact,1.0,"Same amount, party and date window"
+M00218,sap,9000045174,tally,RCT-0448,exact,1.0,Reference INV-2133 in narration
+M00218,sap,9000045247,tally,RCT-0448,exact,1.0,Reference INV-2168 in narration
+M00218,tally,RCT-0448,bank,T26072800247,exact,1.0,"Same amount, party and date window"
+M00219,sap,9000045214,tally,RCT-0449,exact,1.0,Reference INV-2153 in narration; part payment
+M00219,tally,RCT-0449,bank,T26072700241,exact,1.0,"Same amount, party and date window"
+M00220,sap,9000045202,tally,RCT-0450,exact,1.0,Reference INV-2149 in narration
+M00220,tally,RCT-0450,bank,T26072700243,exact,1.0,"Same amount, party and date window"
+M00221,sap,9000045140,tally,RCT-0451,exact,1.0,Reference INV-2118 in narration; part payment
+M00221,tally,RCT-0451,bank,T26072900290,exact,1.0,"Same amount, party and date window"
+M00222,sap,9000045172,tally,RCT-0452,fuzzy,0.85,"Party, amount (net of TDS) and date; part payment"
+M00222,tally,RCT-0452,bank,T26072900291,exact,1.0,"Same amount, party and date window"
+M00223,sap,9000045157,tally,RCT-0453,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00223,sap,9000045183,tally,RCT-0453,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00223,tally,RCT-0453,bank,T26072900292,exact,1.0,"Same amount, party and date window"
+M00224,sap,5100078445,tally,PMT-1972,exact,1.0,Reference DPC/435/26-27 in narration
+M00224,tally,PMT-1972,bank,T26073100307,exact,1.0,"Same amount, party and date window"
+M00225,sap,5100078603,tally,PMT-1973,exact,1.0,Reference BTS/905/26-27 in narration
+M00225,tally,PMT-1973,bank,T26073100313,exact,1.0,"Same amount, party and date window"
+M00226,sap,5100078657,tally,PMT-1974,exact,1.0,Reference RKLC/838/26-27 in narration
+M00226,tally,PMT-1974,bank,T26073100317,exact,1.0,"Same amount, party and date window"
+M00227,sap,5100078679,tally,PMT-1975,exact,1.0,Reference RKLC/842/26-27 in narration
+M00227,tally,PMT-1975,bank,T26073100319,exact,1.0,"Same amount, party and date window"
+M00228,sap,5100078870,tally,PMT-1976,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00228,tally,PMT-1976,bank,T26073100321,exact,1.0,"Same amount, party and date window"
+M00229,tally,PMT-1977,bank,T26073000294,exact,1.0,"Same amount, party and date window"
+M00230,sap,9000045148,tally,RCT-0454,exact,1.0,Reference INV-2121 in narration
+M00230,sap,9000045193,tally,RCT-0454,exact,1.0,Reference INV-2145 in narration
+M00230,tally,RCT-0454,bank,T26072800248,exact,1.0,"Same amount, party and date window"
+M00231,sap,9000045276,tally,RCT-0455,exact,1.0,Reference INV-2182 in narration
+M00231,tally,RCT-0455,bank,T26073000293,exact,1.0,"Same amount, party and date window"
+M00232,tally,JNL-0089,bank,T26070300008,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300013,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300015,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300020,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300022,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300024,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300026,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300029,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300031,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300034,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300036,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300040,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300043,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300046,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300048,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070300051,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070700061,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070700063,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070700067,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070700070,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070700072,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26070700076,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071000085,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071000089,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071000092,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071400110,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071400114,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071400116,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071400118,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071400121,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071400124,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071400126,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071400130,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071700146,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071700149,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071700157,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071700161,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071700163,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071700167,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26071700169,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072100182,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072100184,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072100189,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072100195,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072100198,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072100200,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072100206,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072100208,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072100210,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072400222,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072400225,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072400228,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072400230,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072400233,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072400236,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072800251,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072800254,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072800257,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072800259,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072800261,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072800265,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072800268,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072800272,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072800275,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072800278,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072800280,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072800282,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26072800285,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26073100299,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26073100301,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26073100305,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26073100310,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26073100312,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26073100314,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26073100316,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26073100318,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26073100320,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26073100322,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26073100325,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26073100327,fuzzy,0.8,Monthly journal books this bank charge
+M00232,tally,JNL-0089,bank,T26073100329,fuzzy,0.8,Monthly journal books this bank charge
+M00233,tally,JNL-0090,bank,T26073100297,exact,1.0,Journal books this interest credit
+M00234,sap,5100078432,tally,PMT-1978,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00234,tally,PMT-1978,bank,T26073100298,exact,1.0,"Same amount, party and date window"
+M00235,sap,5100078443,tally,PMT-1979,exact,1.0,Reference VST/723/26-27 in narration
+M00235,tally,PMT-1979,bank,T26073100300,exact,1.0,"Same amount, party and date window"
+M00236,sap,5100078525,tally,PMT-1980,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00236,tally,PMT-1980,bank,T26073100302,exact,1.0,"Same amount, party and date window"
+M00237,sap,5100078434,tally,PMT-1981,exact,1.0,Reference AHS/892/26-27 in narration
+M00237,tally,PMT-1981,bank,T26073100303,exact,1.0,"Same amount, party and date window"
+M00238,sap,5100078534,tally,PMT-1982,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00238,tally,PMT-1982,bank,T26073100304,exact,1.0,"Same amount, party and date window"
+M00239,sap,5100078436,tally,PMT-1983,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00239,tally,PMT-1983,bank,T26073100306,exact,1.0,"Same amount, party and date window"
+M00240,sap,5100078473,tally,PMT-1984,exact,1.0,Reference DPC/438/26-27 in narration
+M00240,tally,PMT-1984,bank,T26073100308,exact,1.0,"Same amount, party and date window"
+M00241,sap,5100078512,tally,PMT-1985,exact,1.0,Reference BTS/900/26-27 in narration
+M00241,tally,PMT-1985,bank,T26073100309,exact,1.0,"Same amount, party and date window"
+M00242,sap,5100078573,tally,PMT-1986,exact,1.0,Reference BTS/904/26-27 in narration
+M00242,tally,PMT-1986,bank,T26073100311,exact,1.0,"Same amount, party and date window"
+M00243,sap,5100078412,tally,PMT-1987,exact,1.0,Reference HGAW/444/26-27 in narration
+M00243,tally,PMT-1987,bank,T26073100315,exact,1.0,"Same amount, party and date window"
+M00244,sap,5100078814,tally,PMT-1988,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00244,tally,PMT-1988,bank,T26080600382,exact,1.0,"Same amount, party and date window"
+M00245,sap,5100078851,tally,PMT-1989,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00245,tally,PMT-1989,bank,T26073100323,exact,1.0,"Same amount, party and date window"
+M00246,sap,5100078764,tally,PMT-1990,exact,1.0,Reference SDEC/380/26-27 in narration
+M00246,tally,PMT-1990,bank,T26073100324,exact,1.0,"Same amount, party and date window"
+M00247,sap,5100078637,tally,PMT-1991,exact,1.0,Reference IA/854/26-27 in narration
+M00247,tally,PMT-1991,bank,T26073100326,exact,1.0,"Same amount, party and date window"
+M00248,sap,5100078740,tally,PMT-1992,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00248,tally,PMT-1992,bank,T26073100328,exact,1.0,"Same amount, party and date window"
+M00249,sap,9000045272,tally,RCT-0456,exact,1.0,Reference INV-2179 in narration
+M00249,tally,RCT-0456,bank,T26073100295,exact,1.0,"Same amount, party and date window"
+M00250,sap,9000045337,tally,RCT-0457,fuzzy,0.85,"Party, amount (net of TDS) and date"
+M00250,tally,RCT-0457,bank,T26073100296,exact,1.0,"Same amount, party and date window"
+M00251,sap,9000045198,tally,RCT-0458,exact,1.0,Reference INV-2147 in narration
+M00251,tally,RCT-0458,bank,T26080100332,exact,1.0,"Same amount, party and date window"

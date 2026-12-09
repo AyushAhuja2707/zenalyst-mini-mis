@@ -1,0 +1,6 @@
+source,record_id,exception_type,note
+bank,T26071700170,unmatched,Bank charge not booked in Tally
+tally,PMT-1841,duplicate,Same payment entered twice (see PMT-1831)
+tally,RCT-0424,amount_mismatch,Bank credit is Rs 23.60 less than the voucher: customer's bank deducted charges
+tally,PMT-1888,amount_mismatch,"Voucher says 105686.66, bank paid 105668.66"
+tally,RCT-0433,amount_mismatch,Bank credit is Rs 17.70 less than the voucher: customer's bank deducted charges

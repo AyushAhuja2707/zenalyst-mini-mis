@@ -1,0 +1,2 @@
+# No third-party packages: the pipeline, database (sqlite3) and dashboard use only the
+# Python 3.9+ standard library, so it runs on a clean machine without pip install.

@@ -1,0 +1,6 @@
+source,record_id,exception_type,note
+tally,RCT-0530,amount_mismatch,Bank credit is Rs 29.50 less than the voucher: customer's bank deducted charges
+tally,RCT-0542,amount_mismatch,Bank credit is Rs 29.50 less than this voucher and RCT-0543 together: customer's bank deducted charges
+tally,RCT-0543,amount_mismatch,Bank credit is Rs 29.50 less than this voucher and RCT-0542 together: customer's bank deducted charges
+tally,PMT-2325,duplicate,Same payment entered twice (see PMT-2322)
+tally,PMT-2361,duplicate,Same payment entered twice (see PMT-2354)
