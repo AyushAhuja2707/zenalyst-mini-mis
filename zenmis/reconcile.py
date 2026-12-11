@@ -13,6 +13,22 @@ Pass order (each pass only sees what earlier passes left unmatched):
                   c) several vouchers settled by one bank line                 (fuzzy)
                   d) same party/date, amount differs slightly -> amount_mismatch (fuzzy)
   5. exceptions   everything left over, one exception per record
+
+IN SIMPLE WORDS
+---------------
+Think of three piles of paper:
+  * SAP pile   = bills (invoices)            "we owe / they owe this much"
+  * Tally pile = our accountant's diary      "we paid / we received money"
+  * Bank pile  = the bank statement          "money really moved"
+
+This file tries to staple papers from the three piles together, so each bill
+can be followed to the money. Every staple is a `Link`, with a reason.
+
+We staple the EASIEST, SUREST pairs first. A paper that is already stapled is
+taken off the table, so the harder steps later have fewer papers to confuse.
+Anything still un-stapled at the end goes on the "problems" list (exceptions).
+
+Money is stored in PAISE as whole numbers (Rs 1.50 -> 150) so sums are exact.
 """
 from __future__ import annotations
 
@@ -122,6 +138,13 @@ class Reconciler:
         self.review_vouchers: dict[str, str] = {}
 
     # ------------------------------------------------------------------ 0
+    # STEP 0 - GET READY
+    # For every bank line: read its description and pull out the party name,
+    #   cheque number and any invoice numbers.
+    # For every Tally voucher: work out which SAP customer/vendor it belongs to
+    #   (names are spelled differently, so we compare them by similarity), and
+    #   pull out invoice numbers written in the narration.
+    # Also catch a voucher saved on the wrong side (a payment typed as a receipt).
     def prepare(self):
         for b in self.d.bank.values():
             b.kind, b.name, b.chq, b.refs = (*parse_bank_description(b.description),)
@@ -151,7 +174,7 @@ class Reconciler:
                          for pid, (n, k) in self.d.parties.items()), reverse=True)
         if scored and scored[0][0] >= PARTY_THRESHOLD and (
                 len(scored) == 1 or scored[0][0] - scored[1][0] >= 0.15):
-            return scored[1 - 1][1], "name"
+            return scored[0][1], "name"      # best name is clearly better than the 2nd best
         # fall back on references in the narration
         pids = {inv.party_id for r in narration_refs(v.narration) for inv in self.ref_index.get(r, [])}
         if len(pids) == 1:
@@ -159,6 +182,10 @@ class Reconciler:
         return None, ""
 
     # ------------------------------------------------------------------ 1
+    # STEP 1 - FIND DUPLICATES
+    # Two vouchers that look identical (same party, amount, narration, within
+    # 3 days), but the bank shows the money moved only once -> the later one
+    # was typed twice by mistake. We put it aside so it never gets matched.
     def find_duplicates(self):
         """Same ledger, direction, amount and narration within 3 days, where the bank
         shows fewer movements than there are vouchers: the later copies are duplicates."""
@@ -192,6 +219,13 @@ class Reconciler:
         return [v for v in self.d.vouchers.values() if v.voucher_no not in self.res.duplicates]
 
     # ------------------------------------------------------------------ 2
+    # STEP 2 - LEARN EACH PARTY'S TDS RATE
+    # Cash paid = invoice gross - TDS, and TDS = rate x net amount.
+    # The rate differs per party (0.1%, 1%, 2%, 10%...). We look at the easy
+    # payments that name exactly one invoice, try each rate, and remember the
+    # rate that gives the exact cash amount. Later steps use this rate.
+    #   Example: gross 16,39,736.26, net 13,89,607, rate 2%
+    #            TDS = 27,792 -> cash = 16,11,944.26  (matches the voucher)
     def learn_rates(self):
         votes: dict[str, Counter] = defaultdict(Counter)
         for v in self.active_vouchers():
@@ -222,6 +256,15 @@ class Reconciler:
                 and i.doc_no not in self.res.settled_on]
 
     # ------------------------------------------------------------------ 3
+    # STEP 3 - STAPLE SAP INVOICES TO TALLY VOUCHERS
+    #   3a match_sap_reference: the narration says "against Inv 2113" -> find
+    #      invoice INV-2113, but only accept it if the party AND the amount also
+    #      agree (references are often mistyped).
+    #   3b match_sap_fuzzy: no usable reference -> same party + amount after TDS.
+    #      Tries one invoice, then 2-4 invoices together, then a part payment.
+    #   If two invoices fit equally well, we DON'T guess: mark "needs_review".
+    #
+    # _link_sap = create the staple, and remember how much of the invoice is paid.
     def _link_sap(self, v: Voucher, invs_allocs, match_type, conf, reason_fn, rule):
         for inv, alloc in invs_allocs:
             self.res.paid[inv.doc_no] = self.res.paid.get(inv.doc_no, 0) + alloc
@@ -356,6 +399,15 @@ class Reconciler:
         return None
 
     # ------------------------------------------------------------------ 4
+    # STEP 4 - STAPLE TALLY VOUCHERS TO BANK LINES
+    #   4a match_journals: interest and bank-charge entries.
+    #   4b match_bank_exact: same amount, same party, bank date between 5 days
+    #      before and 10 days after the voucher (BANK_LAG). Most links are here.
+    #   4c match_bank_many_to_one: one bank line = total of several vouchers.
+    #   4d match_bank_amount_diff: same party and dates but the amount is a bit
+    #      off (bank charges or a typing mistake) -> link it AND flag it.
+    #
+    # _bank_link = create the staple between a voucher and a bank line.
     def _bank_link(self, v: Voucher, b: BankLine, match_type, conf, reason, rule):
         link = Link("tally", v.voucher_no, "bank", b.txn_id, match_type, conf, reason, rule, v.voucher_no)
         self.res.links.append(link)
@@ -542,6 +594,12 @@ class Reconciler:
             self._exception("tally", v.voucher_no, "amount_mismatch", note, v.vdate)
 
     # ------------------------------------------------------------------ 5
+    # STEP 5 - MAKE THE PROBLEMS LIST (exceptions.csv)
+    # Everything still un-stapled gets ONE row with a note a finance person can
+    # act on: duplicate, amount_mismatch, needs_review or unmatched.
+    # If one record has two problems, we keep the most important one (_exception).
+    # Exception: a voucher in the last 10 days of the data whose bank line may
+    # simply not have arrived yet is "in transit", not a problem.
     def _exception(self, source, rid, etype, note, d):
         key = (source, rid)
         order = {"duplicate": 0, "amount_mismatch": 1, "needs_review": 2, "unmatched": 3}
@@ -601,6 +659,7 @@ class Reconciler:
             self._exception("bank", b.txn_id, "unmatched", note, b.tdate)
 
     # ------------------------------------------------------------------
+    # THE MAIN RECIPE - the steps above, in order. Read this first.
     def run(self) -> Result:
         self.prepare()
         self.find_duplicates()
