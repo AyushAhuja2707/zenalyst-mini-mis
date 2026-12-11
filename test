@@ -1,0 +1,8 @@
+#!/bin/sh
+# Run the tests:  ./test     (set ZENMIS_DATA if the data pack is somewhere else)
+HERE="$(cd "$(dirname "$0")" && pwd)"
+SEP=":"
+case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) SEP=";" ;; esac
+"$HERE/build" || exit 1
+cd "$HERE" && exec java --enable-native-access=ALL-UNNAMED \
+  -cp "target/test-classes${SEP}target/classes${SEP}lib/*" zenmis.SelfTest

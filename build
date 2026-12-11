@@ -1,0 +1,13 @@
+#!/bin/sh
+# Compile the Java code into target/classes (needs a JDK, version 17 or newer).
+set -e
+HERE="$(cd "$(dirname "$0")" && pwd)"
+cd "$HERE"
+SEP=":"
+case "$(uname -s 2>/dev/null)" in MINGW*|MSYS*|CYGWIN*) SEP=";" ;; esac
+
+rm -rf target/classes target/test-classes
+mkdir -p target/classes/zenmis target/test-classes
+javac --release 17 -encoding UTF-8 -d target/classes -cp "lib/*" src/main/java/zenmis/*.java
+cp src/main/resources/zenmis/dashboard.html target/classes/zenmis/
+javac --release 17 -encoding UTF-8 -d target/test-classes -cp "target/classes${SEP}lib/*" src/test/java/zenmis/*.java

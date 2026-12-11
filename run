@@ -1,11 +1,15 @@
 #!/bin/sh
-# One-command entry point:  ./run --input <folder with the CSVs> --output <folder>
-# Needs only Python 3.9+ (standard library; no pip install).
+# One command:  ./run --input <folder with the CSVs> --output <folder>
+# Needs Java 17+ (a JDK). The only library, the SQLite driver, is already in lib/.
 HERE="$(cd "$(dirname "$0")" && pwd)"
-for PY in python3 python py; do
-  if command -v "$PY" >/dev/null 2>&1 && "$PY" -c "import sys; sys.exit(sys.version_info < (3, 9))" 2>/dev/null; then
-    PYTHONPATH="$HERE${PYTHONPATH:+:$PYTHONPATH}" exec "$PY" -m zenmis.cli "$@"
-  fi
-done
-echo "run: Python 3.9+ not found on PATH" >&2
-exit 1
+SEP=":"
+JHERE="$HERE"
+case "$(uname -s 2>/dev/null)" in
+  MINGW*|MSYS*|CYGWIN*) SEP=";"; JHERE="$(cygpath -w "$HERE")" ;;   # Git Bash on Windows
+esac
+if ! command -v javac >/dev/null 2>&1; then
+  echo "run: Java JDK 17+ (javac) not found on PATH" >&2
+  exit 1
+fi
+"$HERE/build" || { echo "run: build failed" >&2; exit 1; }
+exec java --enable-native-access=ALL-UNNAMED -cp "$JHERE/target/classes${SEP}$JHERE/lib/*" zenmis.Main "$@"

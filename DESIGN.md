@@ -1,6 +1,6 @@
 # Design note
 
-## Database structure (SQLite, `zenmis/db.py`)
+## Database structure (SQLite, `Database.java`)
 
 There are three layers, so you can always trace a figure back to the exact text it came from:
 
@@ -29,6 +29,6 @@ At 5 crore rows a month, or about 60 crore a year, these are the changes:
 1. **Postgres, multi-tenant.** Add `client_id` to every table and make it the leading column of every PK and index. Partition `vouchers`, `bank_lines` and `links` by month (range), plus hash sub-partitions by `client_id` (or LIST by client for the largest few). Old months detach to cheap storage. Row-level security on `client_id` stops one client's data leaking into another's.
 2. **Bulk, incremental ingest.** Load with `COPY` into an unlogged staging table, then `INSERT … ON CONFLICT` into the clean tables. Skip files whose SHA-256 hash is already in `import_batch`. Load only new natural keys, and keep a `content_hash` per row so a corrected re-export updates just the changed rows.
 3. **Incremental matching on the unmatched set only.** Keep a `match_state` (unmatched / linked / review) on each record with a partial index `WHERE match_state = 'unmatched'`. Each run touches only new records plus that open set, not history. Candidate generation stays a blocked equality join (`client_id, direction, amount_paise` + date window; `client_id, party_id` + open invoices), so the cost stays close to linear instead of every row against every row. The subset-sum search is capped per party.
-4. **Workers.** One job per (client, period) on a queue (e.g. Postgres `SKIP LOCKED`, SQS or Celery). Clients reconcile in parallel, and a per-client advisory lock prevents overlapping runs. Matching is CPU-bound Python, so scale out with workers rather than up.
+4. **Workers.** One job per (client, period) on a queue (e.g. Postgres `SKIP LOCKED`, SQS or Celery). Clients reconcile in parallel, and a per-client advisory lock prevents overlapping runs. Matching is CPU-bound, so scale out with more workers rather than bigger machines.
 5. **Precomputed MIS.** Keep a `mis_monthly(client_id, month)` table, updated incrementally after each run, with per-invoice settlement dates stored so outstanding balances are a range sum. Dashboards read only these precomputed tables, never the raw transactions.
 6. **Per-client configuration and audit.** TDS bands, date window, name aliases and thresholds move from code constants to a per-client config table. Rule versions are stored with each link (`rule`, `rule_version`), so links can be re-processed and compared when rules change. Analysts' review decisions are stored as `manual` links that later runs never overwrite.

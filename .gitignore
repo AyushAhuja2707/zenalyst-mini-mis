@@ -5,6 +5,7 @@ Zenalyst_MIS_Assignment_Data.zip
 
 # Generated
 *.db
-__pycache__/
-*.pyc
+target/
 out/
+.idea/
+*.iml

@@ -2,15 +2,16 @@
 
 This project takes a company's SAP invoices, Tally bank-book vouchers and bank statement and loads them into SQLite. It links every invoice to the voucher that settled it and every voucher to the bank line that moved the money, then flags what doesn't match and computes the monthly MIS figures a CFO reads. A one-page dashboard shows the results.
 
-It needs only Python 3.9 or newer, using the standard library, with no `pip install`.
+It is written in plain **Java 17+**. The only library is the SQLite JDBC driver, which is already in `lib/`, so there is nothing to install except a JDK (Java Development Kit).
 
 ## Run it
 
 ```bash
 ./run --input <folder with the three CSVs> --output <folder>        # macOS / Linux / Git Bash
 run.cmd --input <folder> --output <folder>                          # Windows cmd / PowerShell
-python run.py --input <folder> --output <folder>                    # anywhere
 ```
+
+`run` compiles the code with `javac` into `target/` (about 2 seconds) and then runs `zenmis.Main`. Maven is **not** needed, but there is a `pom.xml` so the project opens in IntelliJ, Eclipse or VS Code. With Docker: `docker build -t zenmis .` and then `docker run --rm -v "$PWD/data:/in" -v "$PWD/out:/out" zenmis --input /in --output /out`.
 
 | Option | Meaning |
 |---|---|
@@ -21,7 +22,7 @@ python run.py --input <folder> --output <folder>                    # anywhere
 | `--no-dashboard` | Skip `dashboard.html`. |
 | `--rules FILE` | Accepted for command compatibility and ignored: the bonus rule engine was not built (see the end of this file). |
 
-A full run on three months takes under a second.
+A full run on three months takes about a second, plus about 2 seconds to compile.
 
 ### What it writes
 
@@ -42,9 +43,11 @@ Output for July–September is in [`outputs/`](outputs/).
 ### Tests
 
 ```bash
-python -m unittest discover -s tests -v       # parsers, idempotent ingest, July vs answer key
-python tests/evaluate.py --output outputs/months/2026-07 --key <pack>/answer_key_july --mis outputs/mis_summary.json -v
+./test          # or test.cmd: parsers, idempotent ingest, July against the answer key (11 checks)
+java -cp "target/test-classes:target/classes:lib/*" zenmis.Evaluate \
+     --output outputs/months/2026-07 --key <pack>/answer_key_july --mis outputs/mis_summary.json -v
 ```
+(On Windows, separate the classpath with `;` instead of `:`.) The tests are plain Java (`src/test/java/zenmis/SelfTest.java`), so no test library is needed.
 
 The data pack is not committed, because the brief says not to share it. Set `ZENMIS_DATA=<folder>` if it is not at `./Zenalyst_MIS_Assignment_Data/Zenalyst_MIS_Assignment_Data`.
 
@@ -54,11 +57,13 @@ The data pack is not committed, because the brief says not to share it. Set `ZEN
 ## How it works
 
 ```
-CSV files ─► ingest (db.py) ─► raw_* tables (text as received)
-                              └► clean tables: parties, invoices, vouchers, bank_lines (typed)
-          ─► reconcile (reconcile.py): passes over still-unmatched records ─► links, exceptions
-          ─► mis.py ─► mis_monthly        ─► output.py / dashboard.py
+CSV files ─► Database.ingest ─► raw_* tables (text as received)
+                               └► clean tables: parties, invoices, vouchers, bank_lines (typed)
+          ─► Database.load ─► Invoice / Voucher / BankLine objects
+          ─► Reconciler.run: passes over still-unmatched records ─► links, exceptions
+          ─► Mis.compute ─► Output (CSV / JSON files) ─► Database.saveResults ─► Dashboard.build
 ```
+`Main.java` runs these steps in this order. Start reading there, then `Reconciler.run()`.
 
 ### Ingest
 - **Dates:** each source has its own format (`21.05.2026`, `4-Jul-26` and `2026-07-04` in Tally, `04/07/2026`). One parser handles every day-first format plus ISO and month names, so mixed formats within a file also work.
@@ -96,7 +101,7 @@ Each pass only looks at what earlier passes left unmatched, and every link store
 
 An SAP invoice that simply hasn't been paid is **not** an exception.
 
-### MIS figures (`mis.py`)
+### MIS figures (`Mis.java`)
 
 | Figure | Computed as |
 |---|---|
@@ -143,15 +148,27 @@ The brief's bonus needs `bonus/rules_sample.md` and its expected July output. Ne
 ## Layout
 
 ```
-run, run.cmd, run.py      one-command entry points
-zenmis/parse.py           date / amount parsing (paise), rounding
-zenmis/db.py              SQLite schema, file detection, idempotent ingest
-zenmis/model.py           typed records loaded from the clean tables
-zenmis/names.py           party-name similarity, bank-description parsing
-zenmis/reconcile.py       matching passes and exceptions
-zenmis/mis.py             MIS figures
-zenmis/output.py          CSV/JSON writers, month scoping, persisting results
-zenmis/dashboard.py       self-contained dashboard.html
-tests/                    unit + July regression tests, scoring script
+run, run.cmd              one command: compile, then run
+build, build.cmd          compile only (javac -> target/)
+test, test.cmd            build, then run the tests
+lib/                      sqlite-jdbc driver (the only library)
+pom.xml                   for IDEs / Maven users (not needed to run)
+
+src/main/java/zenmis/
+  Main.java               the pipeline, step by step (start here)
+  Parse.java              date / amount parsing (paise), rounding
+  Csv.java, Json.java     small CSV and JSON readers/writers
+  Database.java           SQLite schema, file detection, idempotent ingest, saving results
+  Invoice.java, Voucher.java, BankLine.java, Data.java   the records
+  Link.java, ExceptionItem.java, Result.java             what matching produces
+  Names.java              party-name similarity, bank-description parsing
+  Reconciler.java         matching passes and exceptions (the core)
+  Mis.java                MIS figures
+  Output.java             CSV/JSON writers, month scoping
+  Dashboard.java          builds dashboard.html
+src/main/resources/zenmis/dashboard.html   the page template (HTML/CSS/JS)
+src/test/java/zenmis/
+  SelfTest.java           tests
+  Evaluate.java           scores an output folder against an answer key
 DESIGN.md                 database design note and scaling plan
 ```

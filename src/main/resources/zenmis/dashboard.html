@@ -1,73 +1,4 @@
-"""Build a self-contained dashboard.html (no internet, no server needed).
-
-The figures are read back from the database tables the run just wrote
-(mis_monthly, exceptions, links), which hold exactly what went into
-mis_summary.json / exceptions.csv / matches.csv, so the page and the files agree.
-"""
-from __future__ import annotations
-
-import json
-import sqlite3
-from pathlib import Path
-
-from .model import Data
-from .output import link_months
-from .parse import month_key
-
-
-def _payload(conn: sqlite3.Connection, data: Data, months: list[str], in_transit=()) -> dict:
-    mis = {r["month"]: json.loads(r["figures_json"]) for r in conn.execute("SELECT * FROM mis_monthly")}
-    exc = []
-    for r in conn.execute("SELECT * FROM exceptions ORDER BY record_date, source, record_id"):
-        amount = None
-        if r["source"] == "tally" and r["record_id"] in data.vouchers:
-            v = data.vouchers[r["record_id"]]
-            amount, party = v.amount / 100, v.ledger
-        elif r["source"] == "bank" and r["record_id"] in data.bank:
-            b = data.bank[r["record_id"]]
-            amount, party = b.amount / 100, b.description
-        else:
-            party = ""
-        exc.append({"month": r["record_date"][:7], "date": r["record_date"], "source": r["source"],
-                    "id": r["record_id"], "type": r["exception_type"], "note": r["note"],
-                    "amount": amount, "party": party})
-    # link statistics per month, by match type and by rule
-    from .reconcile import Link
-    stats = {m: {"exact": 0, "fuzzy": 0, "review": 0, "sap_tally": 0, "tally_bank": 0} for m in months}
-    rules = {m: {} for m in months}
-    for r in conn.execute("SELECT * FROM links"):
-        l = Link(r["left_source"], r["left_id"], r["right_source"], r["right_id"], r["match_type"],
-                 r["confidence"], r["reason"], r["rule"], r["match_id"])
-        for m in link_months(l, data):
-            if m in stats:
-                stats[m][l.match_type] += 1
-                stats[m]["sap_tally" if l.left_source == "sap" else "tally_bank"] += 1
-                rules[m][l.rule] = rules[m].get(l.rule, 0) + 1
-    # coverage: share of the month's vouchers / bank lines that are linked
-    linked = {r[0] for r in conn.execute("SELECT left_id FROM links WHERE left_source='tally'")} | \
-             {r[0] for r in conn.execute("SELECT right_id FROM links WHERE right_source IN ('tally','bank')")}
-    cover = {}
-    for m in months:
-        vs = [v for v in data.vouchers.values() if month_key(v.vdate) == m]
-        bs = [b for b in data.bank.values() if month_key(b.tdate) == m]
-        cover[m] = {"vouchers": len(vs), "vouchers_linked": sum(v.voucher_no in linked for v in vs),
-                    "bank": len(bs), "bank_linked": sum(b.txn_id in linked for b in bs)}
-    transit = [{"month": month_key(data.vouchers[v].vdate), "date": data.vouchers[v].vdate.isoformat(), "id": v,
-                "party": data.vouchers[v].ledger, "amount": data.vouchers[v].amount / 100,
-                "dir": "receipt" if data.vouchers[v].direction == "in" else "payment"} for v in in_transit]
-    return {"months": months, "mis": mis, "exceptions": exc, "links": stats, "rules": rules, "cover": cover,
-            "transit": transit}
-
-
-def build(conn: sqlite3.Connection, data: Data, out_dir: Path, months: list[str], in_transit=()) -> Path:
-    payload = json.dumps(_payload(conn, data, months, in_transit)).replace("</", "<\\/")
-    html = _TEMPLATE.replace("/*__DATA__*/null", payload)
-    path = out_dir / "dashboard.html"
-    path.write_text(html, encoding="utf-8")
-    return path
-
-
-_TEMPLATE = r"""<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -306,4 +237,3 @@ render();
 </script>
 </body>
 </html>
-"""
