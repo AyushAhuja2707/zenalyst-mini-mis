@@ -78,7 +78,10 @@ public final class Parse {
     }
 
     private static int fullYear(int year) {
-        return year < 100 ? year + 2000 : year;     // 26 -> 2026
+        if (year < 100) {
+            return year + 2000;                     // 26 -> 2026
+        }
+        return year;
     }
 
     private static int monthNumber(String name) {
@@ -119,12 +122,18 @@ public final class Parse {
             throw new IllegalArgumentException("Unrecognised amount: '" + text + "'");
         }
         long paise = rupees.movePointRight(2).setScale(0, RoundingMode.HALF_UP).longValueExact();
-        return negative ? -paise : paise;
+        if (negative) {
+            return -paise;
+        }
+        return paise;
     }
 
     /** Paise as plain rupees text for notes: 10568666 -> "105686.66". */
     public static String fmtRupees(long paise) {
-        String sign = paise < 0 ? "-" : "";
+        String sign = "";
+        if (paise < 0) {
+            sign = "-";
+        }
         long p = Math.abs(paise);
         return sign + (p / 100) + "." + String.format(Locale.ROOT, "%02d", p % 100);
     }

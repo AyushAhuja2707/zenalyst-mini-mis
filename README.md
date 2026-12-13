@@ -163,6 +163,7 @@ src/main/java/zenmis/
   Link.java, ExceptionItem.java, Result.java             what matching produces
   Names.java              party-name similarity, bank-description parsing
   Reconciler.java         matching passes and exceptions (the core)
+  Helpers.java            small text/number tools the matching uses (references, typos, combinations)
   Mis.java                MIS figures
   Output.java             CSV/JSON writers, month scoping
   Dashboard.java          builds dashboard.html

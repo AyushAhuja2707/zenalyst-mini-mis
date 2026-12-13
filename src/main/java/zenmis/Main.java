@@ -2,27 +2,30 @@ package zenmis;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * The one command:  run --input <folder with the CSVs> --output <folder>
+ * START HERE.  The program is started with:
  *
- * What happens, in order:
- *   1. INGEST     CSV files -> SQLite database          (Database.ingest)
- *   2. LOAD       database  -> Java objects             (Database.load)
- *   3. RECONCILE  link invoices, vouchers, bank lines   (Reconciler.run)
- *   4. MATCH IDs  number the payment groups M00001...   (Output.assignMatchIds)
- *   5. MIS        monthly figures                       (Mis.compute)
- *   6. FILES      matches.csv, exceptions.csv, mis_summary.json  (Output)
- *   7. SAVE       results back into the database        (Database.saveResults)
- *   8. DASHBOARD  dashboard.html                        (Dashboard.build)
+ *     run --input <folder with the 3 CSV files> --output <folder for the results>
+ *
+ * This class is only the "manager". It calls the other classes in this order:
+ *
+ *   Step 1. Read the CSV files into the database      -> Database.ingest
+ *   Step 2. Load the records back as Java objects     -> Database.load
+ *   Step 3. Match the records (the main work)         -> Reconciler.reconcile
+ *   Step 4. Give each matched group a number (M00001) -> Output.assignMatchIds
+ *   Step 5. Work out the monthly MIS figures          -> Mis.compute
+ *   Step 6. Write matches.csv / exceptions.csv        -> Output.writeMonth
+ *   Step 7. Save the results in the database          -> Database.saveResults
+ *   Step 8. Make the dashboard web page               -> Dashboard.build
  */
 public final class Main {
-    private Main() { }
 
-    private static final String USAGE = """
+    private static final String HELP_TEXT = """
             usage: run --input <folder> --output <folder> [--month YYYY-MM] [--db FILE] [--rules FILE] [--no-dashboard]
 
             Reconcile SAP, Tally and bank data and produce MIS figures.
@@ -35,116 +38,178 @@ public final class Main {
               --no-dashboard   skip writing dashboard.html
             """;
 
+    /** Java starts the program here. */
     public static void main(String[] args) {
-        int code;
+        int exitCode;
         try {
-            code = run(args);
+            exitCode = run(args);
         } catch (IllegalArgumentException e) {
+            // A problem with the input we already explain in words (e.g. a CSV is missing)
             System.err.println("run: " + e.getMessage());
-            code = 1;
+            exitCode = 1;
         } catch (Exception e) {
+            // Anything unexpected: print the full error so it can be fixed
             System.err.println("run: failed: " + e);
             e.printStackTrace();
-            code = 1;
+            exitCode = 1;
         }
-        System.exit(code);
+        System.exit(exitCode);   // 0 = success, anything else = failure
     }
 
-    /** Runs the whole pipeline. Returns the exit code (0 = success). */
+    /** Does all the work. Returns 0 if everything went well. */
     public static int run(String[] args) throws Exception {
-        Map<String, String> opts = parseArgs(args);
-        if (opts == null) return 2;
-        long start = System.currentTimeMillis();
+        long startTime = System.currentTimeMillis();
 
-        Path input = Path.of(opts.get("input"));
-        Path out = Path.of(opts.get("output"));
-        Files.createDirectories(out);
-        Path dbFile = opts.containsKey("db") ? Path.of(opts.get("db")) : out.resolve("zenmis.db");
+        // ---- Read what the user typed --------------------------------------------
+        // Example: --input data --output out   becomes   {input=data, output=out}
+        Map<String, String> options = readOptions(args);
+        if (options == null) {
+            return 2;                       // wrong options (or --help): stop here
+        }
 
-        try (Database db = Database.open(dbFile)) {
-            // 1. ingest
-            Map<String, Integer> counts = db.ingest(input);
-            System.out.println("[ingest] sap=" + counts.get("sap") + " tally=" + counts.get("tally")
-                    + " bank=" + counts.get("bank") + " -> " + dbFile);
+        Path inputFolder = Path.of(options.get("input"));
+        Path outputFolder = Path.of(options.get("output"));
+        Files.createDirectories(outputFolder);          // make the folder if it is missing
 
-            // 2-4. load, reconcile, number the groups
+        // The database file: use --db if given, otherwise <output>/zenmis.db
+        Path databaseFile;
+        if (options.containsKey("db")) {
+            databaseFile = Path.of(options.get("db"));
+        } else {
+            databaseFile = outputFolder.resolve("zenmis.db");
+        }
+
+        // Open the database. "try (...)" closes it automatically at the end.
+        try (Database db = Database.open(databaseFile)) {
+
+            // ---- Step 1: read the 3 CSV files into the database ------------------
+            Map<String, Integer> rowCounts = db.ingest(inputFolder);
+            System.out.println("[ingest] sap=" + rowCounts.get("sap")
+                    + " tally=" + rowCounts.get("tally")
+                    + " bank=" + rowCounts.get("bank")
+                    + " -> " + databaseFile);
+
+            // ---- Step 2: load the records as Java objects -------------------------
+            // data has 3 lists: invoices (SAP), vouchers (Tally), bankLines (bank)
             Data data = db.load();
-            Result res = Reconciler.reconcile(data);
-            Map<String, String> matchIds = Output.assignMatchIds(res, data);
 
-            // 5. MIS figures for every month
-            List<String> months = Mis.months(data);
-            Map<String, Map<String, Object>> figures = new LinkedHashMap<>();
-            for (String m : months) figures.put(m, Mis.compute(data, res, m));
-            Output.writeMis(out.resolve("mis_summary.json"), figures);
+            // ---- Step 3: match the records (the main work) ------------------------
+            // result has 2 lists: links (the matches) and exceptions (the problems)
+            Result result = Reconciler.reconcile(data);
 
-            // 6. files: one folder per month, plus the target month at the top level
-            for (String m : months) Output.writeMonth(out.resolve("months").resolve(m), m, res, data, matchIds);
-            String target = opts.getOrDefault("month", months.get(months.size() - 1));
-            int[] written = Output.writeMonth(out, target, res, data, matchIds);
+            // ---- Step 4: number each group of matched records: M00001, M00002 ... --
+            Map<String, String> matchIds = Output.assignMatchIds(result, data);
 
-            // 7. save results in the database
-            db.saveResults(res, data, matchIds, figures);
-            System.out.println("[reconcile] " + res.links.size() + " links, " + res.exceptions.size()
-                    + " exceptions over " + String.join(", ", months));
-            System.out.println("[output] " + target + ": " + written[0] + " links, " + written[1]
-                    + " exceptions -> " + out);
+            // ---- Step 5: monthly MIS figures (revenue, expenses, balance ...) -----
+            List<String> months = Mis.months(data);       // e.g. [2026-07, 2026-08, 2026-09]
+            Map<String, Map<String, Object>> figuresByMonth = new LinkedHashMap<>();
+            for (String month : months) {
+                Map<String, Object> figures = Mis.compute(data, result, month);
+                figuresByMonth.put(month, figures);
+            }   
+            Output.writeMis(outputFolder.resolve("mis_summary.json"), figuresByMonth);
 
-            if (opts.containsKey("rules")) {
-                // The bonus rule engine is not implemented (its sample rules were not in the data
-                // pack); accept the flag so the core outputs are still produced.
-                System.out.println("[rules] --rules " + opts.get("rules")
+            // ---- Step 6: write matches.csv and exceptions.csv ---------------------
+            // (a) one folder per month: <output>/months/2026-07/ ...
+            for (String month : months) {
+                Path monthFolder = outputFolder.resolve("months").resolve(month);
+                Output.writeMonth(monthFolder, month, result, data, matchIds);
+            }
+
+            // (b) one month directly in <output>/ : the --month given, or else the last month
+            String lastMonth = months.get(months.size() - 1);
+            String reportMonth = lastMonth;
+            if (options.containsKey("month")) {
+                reportMonth = options.get("month");
+            }
+            int[] counts = Output.writeMonth(outputFolder, reportMonth, result, data, matchIds);
+            int linksWritten = counts[0];
+            int exceptionsWritten = counts[1];
+
+            // ---- Step 7: save the results in the database -------------------------
+            db.saveResults(result, data, matchIds, figuresByMonth);
+
+            System.out.println("[reconcile] " + result.links.size() + " links, "
+                    + result.exceptions.size() + " exceptions over " + String.join(", ", months));
+            System.out.println("[output] " + reportMonth + ": " + linksWritten + " links, "
+                    + exceptionsWritten + " exceptions -> " + outputFolder);
+
+            // The bonus (rule engine) was not built. We accept --rules so the
+            // command still works, and simply say that it is ignored.
+            if (options.containsKey("rules")) {
+                System.out.println("[rules] --rules " + options.get("rules")
                         + " ignored: the bonus rule engine is not part of this build");
             }
 
-            // 8. dashboard
-            if (!opts.containsKey("no-dashboard")) {
-                Path page = Dashboard.build(data, res, matchIds, figures, months, out);
+            // ---- Step 8: make the dashboard web page ------------------------------
+            if (!options.containsKey("no-dashboard")) {
+                Path page = Dashboard.build(data, result, matchIds, figuresByMonth, months, outputFolder);
                 System.out.println("[dashboard] " + page);
             }
-        }
-        System.out.printf(java.util.Locale.ROOT, "done in %.1fs%n", (System.currentTimeMillis() - start) / 1000.0);
+        }   // <- the database is closed here automatically
+
+        double seconds = (System.currentTimeMillis() - startTime) / 1000.0;
+        System.out.printf(java.util.Locale.ROOT, "done in %.1fs%n", seconds);
         return 0;
     }
 
-    /** Read "--name value" (or "--name=value") pairs. Returns null after printing help or an error. */
-    static Map<String, String> parseArgs(String[] args) {
-        List<String> withValue = List.of("input", "output", "month", "db", "rules");
-        Map<String, String> opts = new LinkedHashMap<>();
-        for (int i = 0; i < args.length; i++) {
-            String a = args[i];
-            if (a.equals("-h") || a.equals("--help")) {
-                System.out.print(USAGE);
+    /**
+     * Turns the typed words into a map.
+     *   --input data --output out   ->   {input=data, output=out}
+     *   --no-dashboard              ->   {no-dashboard=yes}
+     * Returns null (after printing the help text) if something is wrong.
+     */
+    static Map<String, String> readOptions(String[] args) {
+        List<String> optionsWithValue = List.of("input", "output", "month", "db", "rules");
+        Map<String, String> options = new HashMap<>();
+
+        int i = 0;
+        while (i < args.length) {
+            String word = args[i];
+
+            if (word.equals("-h") || word.equals("--help")) {
+                System.out.print(HELP_TEXT);
                 return null;
             }
-            if (!a.startsWith("--")) return usageError("unexpected argument: " + a);
-            String name = a.substring(2);
+            if (!word.startsWith("--")) {
+                return showError("unexpected argument: " + word);
+            }
+
+            String name = word.substring(2);          // "--input" -> "input"
             String value = null;
-            int eq = name.indexOf('=');
-            if (eq >= 0) {
-                value = name.substring(eq + 1);
-                name = name.substring(0, eq);
+
+            // Also allow the form --input=data
+            int equalsSign = name.indexOf('=');
+            if (equalsSign >= 0) {
+                value = name.substring(equalsSign + 1);
+                name = name.substring(0, equalsSign);
             }
+
             if (name.equals("no-dashboard")) {
-                opts.put(name, "yes");
-            } else if (withValue.contains(name)) {
-                if (value == null) {
-                    if (i + 1 >= args.length) return usageError("--" + name + " needs a value");
-                    value = args[++i];
+                options.put(name, "yes");             // a switch: it has no value
+            } else if (optionsWithValue.contains(name)) {
+                if (value == null) {                  // the value is the next word
+                    if (i + 1 >= args.length) {
+                        return showError("--" + name + " needs a value");
+                    }
+                    i = i + 1;
+                    value = args[i];
                 }
-                opts.put(name, value);
+                options.put(name, value);
             } else {
-                return usageError("unknown option: " + a);
+                return showError("unknown option: " + word);
             }
+            i = i + 1;
         }
-        if (!opts.containsKey("input") || !opts.containsKey("output")) {
-            return usageError("--input and --output are required");
+
+        if (!options.containsKey("input") || !options.containsKey("output")) {
+            return showError("--input and --output are required");
         }
-        return opts;
+        return options;
     }
 
-    private static Map<String, String> usageError(String message) {
-        System.err.print(USAGE);
+    private static Map<String, String> showError(String message) {
+        System.err.print(HELP_TEXT);
         System.err.println("run: error: " + message);
         return null;
     }

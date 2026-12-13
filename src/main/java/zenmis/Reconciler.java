@@ -2,51 +2,58 @@ package zenmis;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+
+import static zenmis.Helpers.addToList;
+import static zenmis.Helpers.combinations;
+import static zenmis.Helpers.daysBetween;
+import static zenmis.Helpers.digitSlip;
+import static zenmis.Helpers.narrationRefs;
+import static zenmis.Helpers.refKey;
+import static zenmis.Helpers.saysPartPayment;
 
 /**
- * RECONCILIATION: link SAP invoices -> Tally vouchers -> bank lines.
+ * MATCHING: SAP invoices <-> Tally vouchers <-> bank lines.
  *
- * IN SIMPLE WORDS
- * ---------------
- * Think of three piles of paper:
- *   SAP pile   = bills (invoices)            "they owe us / we owe them this much"
- *   Tally pile = our accountant's diary      "we paid / we received money"
- *   Bank pile  = the bank statement          "money really moved"
+ * Think of three piles of paper on a desk:
+ *   SAP pile   = bills (invoices)          "they owe us / we owe them"
+ *   Tally pile = the accountant's notebook "we received / we paid"
+ *   Bank pile  = the bank statement        "the money really moved"
  *
- * This class staples papers from the three piles together, so each bill can be
- * followed to the money. Every staple is a {@link Link}, with a reason.
+ * This class STAPLES papers that belong to the same payment. Each staple is a Link,
+ * with a reason. The surest staples are made first; a paper that is already stapled
+ * is out of the game, so later (less sure) steps cannot take it.
+ * Whatever is left at the end goes on the PROBLEMS list (exceptions).
  *
- * We staple the EASIEST, SUREST pairs first. A paper that is already stapled is
- * taken off the table, so the harder steps later have fewer papers to confuse.
- * Anything still un-stapled at the end goes on the "problems" list (exceptions).
- *
- * THE STEPS (see run() at the bottom - read that first):
- *   0 prepare             read bank descriptions; find each voucher's SAP party
- *   1 findDuplicates      the same voucher typed twice
- *   2 learnRates          learn each party's TDS rate
- *   3 SAP <-> Tally       a) invoice number in the narration   b) party + amount
- *   4 Tally <-> Bank      a) journals  b) exact  c) many-to-one  d) amount differs
- *   5 buildExceptions     everything left over -> exceptions.csv
+ * THE STEPS, in order (see run()):
+ *   0  prepare                  read the bank descriptions; find each voucher's SAP party
+ *   1  findDuplicates           a voucher typed twice
+ *   2  learnTdsRates            learn the tax rate each party deducts
+ *   3a matchSapByReference      invoice <-> voucher: "against Inv 2111" in the narration
+ *   3b matchSapByPartyAndAmount invoice <-> voucher: same party, amount fits after tax
+ *   4a matchJournals            journal <-> bank: interest and bank charges
+ *   4b matchBankExact           voucher <-> bank: same amount, party and dates
+ *   4c matchBankManyToOne       several vouchers <-> one bank line
+ *   4d matchBankAmountDiffers   voucher <-> bank: amount a little off -> link AND flag
+ *   5  buildExceptions          everything left over -> problems list
  *
  * Money is in PAISE (whole numbers): Rs 1 = 100, Rs 100 = 10000.
  */
 public class Reconciler {
 
-    /** Common Indian TDS rates. The rate actually used is learned for each party. */
+    // =========================================================================
+    // Settings
+    // =========================================================================
+
+    /** Common Indian TDS rates. Step 2 learns which one each party uses. */
     static final List<BigDecimal> TDS_RATES = List.of(
             new BigDecimal("0"), new BigDecimal("0.001"), new BigDecimal("0.0075"), new BigDecimal("0.01"),
             new BigDecimal("0.015"), new BigDecimal("0.02"), new BigDecimal("0.05"), new BigDecimal("0.075"),
@@ -55,55 +62,66 @@ public class Reconciler {
     /** The bank line may be up to 5 days BEFORE or 10 days AFTER the voucher date. */
     static final int BANK_DAYS_BEFORE = -5;
     static final int BANK_DAYS_AFTER = 10;
-    /** Name similarity (0..1) needed to say two names are the same party. */
-    static final double PARTY_THRESHOLD = 0.6;
+
+    /** How alike two names must be (0 = nothing alike, 1 = identical) to count as the same party. */
+    static final double SAME_PARTY = 0.6;
+
     /** One voucher may pay at most this many invoices together. */
-    static final int MAX_COMBO = 4;
+    static final int MAX_INVOICES_PER_VOUCHER = 4;
 
     static final long ONE_RUPEE = 100;              // in paise
     static final long HUNDRED_RUPEES = 10_000;      // in paise
 
-    private final Data d;
-    private final Result res = new Result();
+    // =========================================================================
+    // What we work with
+    // =========================================================================
 
-    // Who is already stapled to what:
-    private final Map<String, List<Link>> sapLinksOfVoucher = new HashMap<>();   // voucher -> its SAP links
-    private final Map<String, List<Link>> bankLinksOfVoucher = new HashMap<>();  // voucher -> its bank links
-    private final Map<String, List<Link>> linksOfBankLine = new HashMap<>();     // bank line -> its links
+    private final Data data;                       // the invoices, vouchers and bank lines
+    private final Result result = new Result();    // what we produce: links + exceptions
 
-    // Look-up tables built once:
+    // Which staples each record already has (so we can ask "is this one taken?")
+    private final Map<String, List<Link>> sapLinksOfVoucher = new HashMap<>();   // voucherNo -> its SAP links
+    private final Map<String, List<Link>> bankLinksOfVoucher = new HashMap<>();  // voucherNo -> its bank links
+    private final Map<String, List<Link>> linksOfBankLine = new HashMap<>();     // txnId -> its links
+
+    // Quick look-ups, built once in the constructor
     private final Map<String, List<Invoice>> invoicesByRef = new HashMap<>();    // "INV2113" -> invoices
-    private final Map<String, List<Invoice>> invoicesByParty = new HashMap<>();  // partyId -> invoices (oldest first)
+    private final Map<String, List<Invoice>> invoicesByParty = new HashMap<>();  // partyId -> invoices, oldest first
 
-    /** Vouchers we could not decide on: voucherNo -> note for the person checking. */
-    private final Map<String, String> reviewVouchers = new LinkedHashMap<>();
-    /** Vouchers booked on the wrong side: voucherNo -> what it was booked as. */
-    private final Map<String, String> wrongSide = new LinkedHashMap<>();
+    // Notes collected on the way, turned into exceptions in step 5
+    private final Map<String, String> reviewNotes = new LinkedHashMap<>();       // voucherNo -> why it needs a person
+    private final Map<String, String> wrongSide = new LinkedHashMap<>();         // voucherNo -> what it was booked as
+
+    // Sort order used in many steps: by date, then by voucher number
+    private static final Comparator<Voucher> BY_DATE_THEN_NUMBER =
+            Comparator.comparing((Voucher v) -> v.date).thenComparing(v -> v.voucherNo);
 
     public Reconciler(Data data) {
-        this.d = data;
-        for (Invoice inv : data.invoices.values()) {
-            invoicesByRef.computeIfAbsent(refKey(inv.reference), k -> new ArrayList<>()).add(inv);
+        this.data = data;
+
+        for (Invoice invoice : data.invoices.values()) {
+            addToList(invoicesByRef, refKey(invoice.reference), invoice);
         }
-        List<Invoice> sorted = new ArrayList<>(data.invoices.values());
-        sorted.sort(Comparator.comparing((Invoice i) -> i.postingDate).thenComparing(i -> i.docNo));
-        for (Invoice inv : sorted) {
-            invoicesByParty.computeIfAbsent(inv.partyId, k -> new ArrayList<>()).add(inv);
+
+        List<Invoice> oldestFirst = new ArrayList<>(data.invoices.values());
+        oldestFirst.sort(Comparator.comparing((Invoice i) -> i.postingDate).thenComparing(i -> i.docNo));
+        for (Invoice invoice : oldestFirst) {
+            addToList(invoicesByParty, invoice.partyId, invoice);
         }
     }
 
-    /** Convenience: run all steps on the data. */
+    /** Run all the steps on the data. */
     public static Result reconcile(Data data) {
         return new Reconciler(data).run();
     }
 
-    // =====================================================================
-    // THE MAIN RECIPE - the steps, in order. Read this first.
-    // =====================================================================
+    // =========================================================================
+    // THE RECIPE: the steps, in order. Read this first.
+    // =========================================================================
     public Result run() {
         prepare();                  // step 0
         findDuplicates();           // step 1
-        learnRates();               // step 2
+        learnTdsRates();            // step 2
         matchSapByReference();      // step 3a
         matchSapByPartyAndAmount(); // step 3b
         matchJournals();            // step 4a
@@ -111,511 +129,742 @@ public class Reconciler {
         matchBankManyToOne();       // step 4c
         matchBankAmountDiffers();   // step 4d
         buildExceptions();          // step 5
-        return res;
+        return result;
     }
 
-    // =====================================================================
-    // Small helpers
-    // =====================================================================
+    // =========================================================================
+    // Small questions asked by many steps
+    // =========================================================================
 
-    /** "SBC/897/26-27" -> "SBC8972627" (only letters and digits, upper case). */
-    static String refKey(String ref) {
-        return ref.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+    private boolean hasSapLink(Voucher v) {
+        return sapLinksOfVoucher.containsKey(v.voucherNo);
     }
 
-    // Vendor bill numbers like "SBC/897/26-27"
-    private static final Pattern BILL_REF = Pattern.compile(
-            "\\b([A-Z]{1,6})\\s*[/-]\\s*(\\d{1,6})\\s*[/-]\\s*(\\d{2}\\s*-\\s*\\d{2})", Pattern.CASE_INSENSITIVE);
-    // Invoice numbers like "Inv 2113", "INV-2103 & 2140", "invoice no. 2231"
-    private static final Pattern INVOICE_REF = Pattern.compile(
-            "\\bINV(?:OICE)?\\.?\\s*(?:NO\\.?)?\\s*[-:#/]?\\s*"
-                    + "(\\d{2,7}(?:\\s*(?:,|&|AND|/)\\s*(?:INV[-\\s]*)?\\d{2,7})*)", Pattern.CASE_INSENSITIVE);
-    private static final Pattern NUMBER = Pattern.compile("\\d{2,7}");
-
-    /** The invoice references written in a narration, in order, as ref keys. */
-    static List<String> narrationRefs(String text) {
-        Set<String> refs = new LinkedHashSet<>();          // keeps order, drops repeats
-        Matcher m = BILL_REF.matcher(text);
-        while (m.find()) refs.add(refKey(m.group(1) + m.group(2) + m.group(3)));
-        m = INVOICE_REF.matcher(text);
-        while (m.find()) {
-            Matcher n = NUMBER.matcher(m.group(1));
-            while (n.find()) refs.add("INV" + n.group());
-        }
-        return new ArrayList<>(refs);
+    private boolean hasBankLink(Voucher v) {
+        return bankLinksOfVoucher.containsKey(v.voucherNo);
     }
 
-    private static final Pattern PART = Pattern.compile("\\bpart\\b|\\bpartial\\b", Pattern.CASE_INSENSITIVE);
-
-    /** Does the text say this is a part payment? */
-    static boolean isPart(String text) {
-        return PART.matcher(text).find();
+    /** A bank line nobody has been stapled to yet. */
+    private boolean isFree(BankLine line) {
+        return !linksOfBankLine.containsKey(line.txnId);
     }
 
-    /**
-     * Cash expected for an invoice at a TDS rate:
-     * gross - TDS, where TDS = rate x net, rounded to the rupee.
-     */
-    static long expectedCash(Invoice inv, BigDecimal rate) {
-        return inv.gross - Parse.roundRupee(BigDecimal.valueOf(inv.net).multiply(rate));
+    private static boolean isJournal(Voucher v) {
+        return v.type.equals("Journal");
     }
 
     private static boolean isReceiptOrPayment(Voucher v) {
         return v.type.equals("Receipt") || v.type.equals("Payment");
     }
 
-    private static long daysBetween(LocalDate from, LocalDate to) {
-        return ChronoUnit.DAYS.between(from, to);
+    /** Money in comes from SALES invoices, money out goes to PURCHASE invoices. */
+    private static String invoiceTypeFor(Voucher v) {
+        if (v.direction.equals("in")) {
+            return "Sales";
+        }
+        return "Purchase";
     }
 
-    /** Is the bank date inside the allowed window around the voucher date? */
-    private static boolean inBankWindow(Voucher v, BankLine b) {
-        long lag = daysBetween(v.date, b.date);
-        return BANK_DAYS_BEFORE <= lag && lag <= BANK_DAYS_AFTER;
-    }
-
-    private static final Comparator<Voucher> BY_DATE_THEN_NUMBER =
-            Comparator.comparing((Voucher v) -> v.date).thenComparing(v -> v.voucherNo);
-
-    private boolean hasSapLink(Voucher v) {
-        return !sapLinksOfVoucher.getOrDefault(v.voucherNo, List.of()).isEmpty();
-    }
-
-    private boolean hasBankLink(Voucher v) {
-        return !bankLinksOfVoucher.getOrDefault(v.voucherNo, List.of()).isEmpty();
-    }
-
-    private boolean isFree(BankLine b) {
-        return linksOfBankLine.getOrDefault(b.txnId, List.of()).isEmpty();
+    /** Is the bank date between 5 days before and 10 days after the voucher date? */
+    private static boolean inBankWindow(Voucher v, BankLine line) {
+        long days = daysBetween(v.date, line.date);
+        return BANK_DAYS_BEFORE <= days && days <= BANK_DAYS_AFTER;
     }
 
     /** All vouchers except the duplicates found in step 1. */
     private List<Voucher> activeVouchers() {
-        List<Voucher> out = new ArrayList<>();
-        for (Voucher v : d.vouchers.values()) {
-            if (!res.duplicates.containsKey(v.voucherNo)) out.add(v);
-        }
-        return out;
-    }
-
-    // =====================================================================
-    // STEP 0 - GET READY
-    // For every bank line: read its description (party name, cheque no, refs).
-    // For every Tally voucher: find which SAP customer/vendor it belongs to
-    //   (names are spelled differently, so we compare them by similarity), and
-    //   pull out invoice numbers written in the narration.
-    // Also catch a voucher saved on the wrong side (a payment typed as a receipt).
-    // =====================================================================
-    private static final Pattern CHEQUE_NO = Pattern.compile("chq\\.?\\s*(?:no\\.?)?\\s*(\\d{4,8})",
-            Pattern.CASE_INSENSITIVE);
-
-    void prepare() {
-        for (BankLine b : d.bank.values()) {
-            Names.BankDescription desc = Names.parseBankDescription(b.description);
-            b.kind = desc.kind();
-            b.name = desc.name();
-            b.chequeNo = desc.chequeNo();
-            b.refs = desc.refs();
-        }
-        for (Voucher v : d.vouchers.values()) {
-            // Booked on the wrong side? Trust the narration for matching, and flag it for review.
-            String said = narrationDirection(v.narration);
-            if (isReceiptOrPayment(v) && said != null && !said.equals(v.direction)) {
-                wrongSide.put(v.voucherNo, v.direction.equals("in") ? "Receipt (money in)" : "Payment (money out)");
-                v.direction = said;
-                v.type = said.equals("in") ? "Receipt" : "Payment";
+        List<Voucher> active = new ArrayList<>();
+        for (Voucher v : data.vouchers.values()) {
+            if (!result.duplicates.containsKey(v.voucherNo)) {
+                active.add(v);
             }
+        }
+        return active;
+    }
+
+    // =========================================================================
+    // STEP 0 - GET READY
+    //  - Each bank line: read the party name, cheque number and references out of
+    //    its description ("RTGS CR-KARB0700606-DECCAN LOGISTICS PARKS").
+    //  - Each voucher: find its SAP party (names are spelled differently, so we
+    //    compare them by similarity), and read invoice numbers out of the narration.
+    //  - Catch a voucher booked on the wrong side (a payment typed as a receipt).
+    // =========================================================================
+    void prepare() {
+        for (BankLine line : data.bank.values()) {
+            readBankDescription(line);
+        }
+        for (Voucher v : data.vouchers.values()) {
+            fixWrongSide(v);
             findParty(v);
-            res.voucherParty.put(v.voucherNo, v.partyId);
-            v.refs = narrationRefs(v.narration);
-            Matcher m = CHEQUE_NO.matcher(v.narration);
-            v.chequeNo = m.find() ? m.group(1) : "";
+            result.voucherParty.put(v.voucherNo, v.partyId);
+            v.refs = narrationRefs(v.narration);            // "against Inv 2111" -> [INV2111]
+            v.chequeNo = Helpers.chequeNumber(v.narration);  // "chq no 004512"    -> "004512"
         }
     }
 
-    /** Find the voucher's SAP party: by the most similar name, else by an invoice number in the narration. */
+    /** "RTGS CR-KARB0700606-DECCAN LOGISTICS PARKS" -> kind "rtgs", name "DECCAN LOGISTICS PARKS". */
+    private void readBankDescription(BankLine line) {
+        Names.BankDescription description = Names.parseBankDescription(line.description);
+        line.kind = description.kind();
+        line.name = description.name();
+        line.chequeNo = description.chequeNo();
+        line.refs = description.refs();
+    }
+
+    /**
+     * A Receipt whose narration says "Being payment to X" was booked on the wrong side.
+     * We believe the narration (so it can still be matched) and note it for a person to fix.
+     */
+    private void fixWrongSide(Voucher v) {
+        String narrationSays = Helpers.narrationDirection(v.narration);   // "in", "out" or null
+        if (!isReceiptOrPayment(v) || narrationSays == null || narrationSays.equals(v.direction)) {
+            return;                         // nothing wrong
+        }
+        if (v.direction.equals("in")) {
+            wrongSide.put(v.voucherNo, "Receipt (money in)");
+        } else {
+            wrongSide.put(v.voucherNo, "Payment (money out)");
+        }
+        v.direction = narrationSays;
+        if (narrationSays.equals("in")) {
+            v.type = "Receipt";
+        } else {
+            v.type = "Payment";
+        }
+    }
+
+    /**
+     * Which SAP party is this voucher for?
+     *   1st try: by name.
+     *   2nd try: by the invoice numbers written in the narration.
+     */
     private void findParty(Voucher v) {
         v.partyId = null;
         v.partyRule = "";
-        if (!isReceiptOrPayment(v)) return;
-
-        // A receipt is most likely from a customer, a payment to a vendor (small bonus of 0.01),
-        // but the other kind is allowed (a vendor refund is a receipt).
-        String want = v.type.equals("Receipt") ? "customer" : "vendor";
-        record Scored(double score, String partyId) { }
-        List<Scored> scored = new ArrayList<>();
-        for (Map.Entry<String, Data.Party> e : d.parties.entrySet()) {
-            double bonus = e.getValue().kind().equals(want) ? 0.01 : 0;
-            scored.add(new Scored(Names.similarity(v.ledger, e.getValue().name()) + bonus, e.getKey()));
+        if (!isReceiptOrPayment(v)) {
+            return;                         // journals (bank charges, interest) have no party
         }
-        scored.sort(Comparator.comparingDouble(Scored::score).thenComparing(Scored::partyId).reversed());
-        if (!scored.isEmpty() && scored.get(0).score() >= PARTY_THRESHOLD
-                && (scored.size() == 1 || scored.get(0).score() - scored.get(1).score() >= 0.15)) {
-            v.partyId = scored.get(0).partyId();      // best name is clearly better than the 2nd best
+
+        String byName = partyByName(v);
+        if (byName != null) {
+            v.partyId = byName;
             v.partyRule = "name";
             return;
         }
-        // fall back on the invoice numbers in the narration
-        Set<String> parties = new HashSet<>();
-        for (String ref : narrationRefs(v.narration)) {
-            for (Invoice inv : invoicesByRef.getOrDefault(ref, List.of())) parties.add(inv.partyId);
-        }
-        if (parties.size() == 1) {
-            v.partyId = parties.iterator().next();
+
+        String byInvoiceNumbers = partyByInvoiceNumbers(v);
+        if (byInvoiceNumbers != null) {
+            v.partyId = byInvoiceNumbers;
             v.partyRule = "reference";
         }
     }
 
-    private static final Pattern SAYS_OUT = Pattern.compile("\\b(being )?payment to\\b|\\bpaid to\\b");
-    private static final Pattern SAYS_IN = Pattern.compile("\\b(recd|received|rcvd)\\b.*\\bfrom\\b|\\breceipt from\\b");
+    /**
+     * The SAP party whose name is most like the Tally name, or null.
+     * It must be alike enough (0.6) AND clearly better than the runner-up (by 0.15),
+     * otherwise we can't be sure, and we don't guess.
+     */
+    private String partyByName(Voucher v) {
+        // A receipt is most likely from a customer and a payment to a vendor, so that kind
+        // gets a tiny bonus. The other kind is still allowed (a vendor refund is a receipt).
+        String likelyKind = "vendor";
+        if (v.type.equals("Receipt")) {
+            likelyKind = "customer";
+        }
 
-    /** "Being payment to X" -> "out", "Recd from X" -> "in", otherwise null. */
-    static String narrationDirection(String text) {
-        String t = text.toLowerCase(Locale.ROOT);
-        if (SAYS_OUT.matcher(t).find()) return "out";
-        if (SAYS_IN.matcher(t).find()) return "in";
+        // Find the best and the second-best name score
+        String bestParty = null;
+        double bestScore = Double.NEGATIVE_INFINITY;
+        double secondScore = Double.NEGATIVE_INFINITY;
+        for (String partyId : data.parties.keySet()) {
+            Data.Party party = data.parties.get(partyId);
+            double score = Names.similarity(v.ledger, party.name());
+            if (party.kind().equals(likelyKind)) {
+                score = score + 0.01;
+            }
+            if (score > bestScore) {
+                secondScore = bestScore;
+                bestScore = score;
+                bestParty = partyId;
+            } else if (score > secondScore) {
+                secondScore = score;
+            }
+        }
+        if (bestParty != null && bestScore >= SAME_PARTY && bestScore - secondScore >= 0.15) {
+            return bestParty;
+        }
         return null;
     }
 
-    // =====================================================================
+    /** "against Inv 2111" -> INV-2111 belongs to C10052 -> C10052. Null unless ALL the numbers point to ONE party. */
+    private String partyByInvoiceNumbers(Voucher v) {
+        Set<String> parties = new HashSet<>();
+        for (String ref : narrationRefs(v.narration)) {
+            for (Invoice invoice : invoicesByRef.getOrDefault(ref, List.of())) {
+                parties.add(invoice.partyId);
+            }
+        }
+        if (parties.size() == 1) {
+            return parties.iterator().next();
+        }
+        return null;
+    }
+
+    // =========================================================================
     // STEP 1 - FIND DUPLICATES
-    // Two vouchers that look identical (same party, amount, narration, within
-    // 3 days), but the bank shows the money moved only once -> the later one
-    // was typed twice by mistake. We put it aside so it never gets matched.
-    // =====================================================================
+    // Two vouchers that look the same (same party, direction, amount and narration,
+    // within 3 days), but the bank shows the money moved only once: the later one
+    // was typed twice by mistake. We set it aside so it never gets matched.
+    // =========================================================================
     void findDuplicates() {
+        for (List<Voucher> group : groupSameLookingVouchers()) {
+            if (group.size() < 2) {
+                continue;                   // only one: nothing to compare
+            }
+            for (List<Voucher> cluster : splitIntoThreeDayClusters(group)) {
+                markExtraCopies(cluster);
+            }
+        }
+    }
+
+    /** Vouchers with the same party, direction, amount and narration go into one group. */
+    private List<List<Voucher>> groupSameLookingVouchers() {
         Map<String, List<Voucher>> groups = new LinkedHashMap<>();
-        for (Voucher v : d.vouchers.values()) {
-            if (v.type.equals("Journal")) continue;
-            String narration = String.join(" ", v.narration.toLowerCase(Locale.ROOT).strip().split("\\s+"));
-            String key = v.ledger.toLowerCase(Locale.ROOT) + "|" + v.direction + "|" + v.amount + "|" + narration;
-            groups.computeIfAbsent(key, k -> new ArrayList<>()).add(v);
-        }
-        for (List<Voucher> same : groups.values()) {
-            if (same.size() < 2) continue;
-            same.sort(BY_DATE_THEN_NUMBER);
-            // walk through them, collecting "clusters" of copies within 3 days of the first one
-            List<Voucher> cluster = new ArrayList<>(List.of(same.get(0)));
-            for (int i = 1; i <= same.size(); i++) {
-                Voucher v = i < same.size() ? same.get(i) : null;
-                if (v != null && daysBetween(cluster.get(0).date, v.date) <= 3) {
-                    cluster.add(v);
-                    continue;
-                }
-                if (cluster.size() > 1) markExtraCopies(cluster);
-                if (v != null) cluster = new ArrayList<>(List.of(v));
+        for (Voucher v : data.vouchers.values()) {
+            if (isJournal(v)) {
+                continue;                   // journals repeat every month on purpose
             }
+            addToList(groups, sameLookKey(v), v);
         }
+        return new ArrayList<>(groups.values());
     }
 
-    /** More copies than bank movements? The extra (latest) copies are duplicates. */
+    /** e.g. "abc traders|out|5000000|being payment to abc traders" */
+    private static String sameLookKey(Voucher v) {
+        String narration = String.join(" ", v.narration.toLowerCase(Locale.ROOT).strip().split("\\s+"));
+        return v.ledger.toLowerCase(Locale.ROOT) + "|" + v.direction + "|" + v.amount + "|" + narration;
+    }
+
+    /**
+     * Monthly rent looks the same every month, but is not a duplicate.
+     * So only copies within 3 days of each other are compared: 1 Jul, 2 Jul | 1 Aug | 1 Sep.
+     */
+    private static List<List<Voucher>> splitIntoThreeDayClusters(List<Voucher> group) {
+        group.sort(BY_DATE_THEN_NUMBER);
+        List<List<Voucher>> clusters = new ArrayList<>();
+        List<Voucher> cluster = new ArrayList<>();
+        for (Voucher v : group) {
+            if (!cluster.isEmpty() && daysBetween(cluster.get(0).date, v.date) > 3) {
+                clusters.add(cluster);      // this cluster is complete
+                cluster = new ArrayList<>();
+            }
+            cluster.add(v);
+        }
+        clusters.add(cluster);              // the last cluster
+        return clusters;
+    }
+
+    /** 2 vouchers but the money moved only once in the bank? The later voucher is a duplicate. */
     private void markExtraCopies(List<Voucher> cluster) {
-        Voucher first = cluster.get(0);
-        LocalDate from = first.date.plusDays(BANK_DAYS_BEFORE);
-        LocalDate to = cluster.get(cluster.size() - 1).date.plusDays(BANK_DAYS_AFTER);
-        int bankMovements = 0;
-        for (BankLine b : d.bank.values()) {
-            if (b.direction.equals(first.direction) && b.amount == first.amount
-                    && !b.date.isBefore(from) && !b.date.isAfter(to)) {
-                bankMovements++;
-            }
+        if (cluster.size() < 2) {
+            return;
         }
-        int extra = cluster.size() - Math.max(bankMovements, 1);
-        for (int i = cluster.size() - extra; i < cluster.size(); i++) {
-            res.duplicates.put(cluster.get(i).voucherNo, first.voucherNo);
+        int realOnes = Math.max(countBankMovements(cluster), 1);    // at least one is the real one
+        int extraCopies = cluster.size() - realOnes;
+        Voucher original = cluster.get(0);
+        for (int i = cluster.size() - extraCopies; i < cluster.size(); i++) {
+            result.duplicates.put(cluster.get(i).voucherNo, original.voucherNo);
         }
     }
 
-    // =====================================================================
+    /** How many times did this exact amount really move in the bank around these dates? */
+    private int countBankMovements(List<Voucher> cluster) {
+        Voucher first = cluster.get(0);
+        Voucher last = cluster.get(cluster.size() - 1);
+        LocalDate from = first.date.plusDays(BANK_DAYS_BEFORE);
+        LocalDate to = last.date.plusDays(BANK_DAYS_AFTER);
+
+        int count = 0;
+        for (BankLine line : data.bank.values()) {
+            boolean sameMoney = line.direction.equals(first.direction) && line.amount == first.amount;
+            boolean inDates = !line.date.isBefore(from) && !line.date.isAfter(to);
+            if (sameMoney && inDates) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    // =========================================================================
     // STEP 2 - LEARN EACH PARTY'S TDS RATE
-    // Cash paid = invoice gross - TDS, and TDS = rate x net amount.
-    // The rate differs per party (0.1%, 1%, 2%, 10%...). We look at the easy
-    // payments that name exactly one invoice, try each rate, and remember the
-    // rate that gives the exact cash amount. Later steps use this rate.
-    //   Example: gross 16,39,736.26, net 13,89,607, rate 2%
-    //            TDS = 27,792 -> cash = 16,11,944.26  (matches the voucher)
-    // =====================================================================
-    void learnRates() {
+    // Cash paid = invoice gross - TDS, where TDS = rate x net amount.
+    // The rate differs per party (0.1%, 1%, 2%, 10% ...). We take the easy vouchers
+    // that name exactly one invoice, try every rate, and note which rate gives the
+    // exact cash amount. The rate seen most often becomes the party's rate.
+    //   Example: gross 9,00,196.04, net 7,62,878, rate 2%
+    //            TDS = 15,258  ->  cash = 8,84,938.04  (exactly the voucher)
+    // =========================================================================
+    void learnTdsRates() {
+        // partyId -> (rate -> how many vouchers fit that rate)
         Map<String, Map<BigDecimal, Integer>> votes = new LinkedHashMap<>();
+
         for (Voucher v : activeVouchers()) {
-            if (v.partyId == null || v.refs.size() != 1 || isPart(v.narration)) continue;
-            List<Invoice> invs = new ArrayList<>();
-            for (Invoice i : invoicesByRef.getOrDefault(v.refs.get(0), List.of())) {
-                if (i.partyId.equals(v.partyId)) invs.add(i);
+            Invoice invoice = theOneInvoiceOf(v);
+            if (invoice == null) {
+                continue;                   // not an easy voucher
             }
-            if (invs.size() != 1) continue;
-            for (BigDecimal rate : TDS_RATES) {
-                if (expectedCash(invs.get(0), rate) == v.amount) {
-                    votes.computeIfAbsent(v.partyId, k -> new LinkedHashMap<>()).merge(rate, 1, Integer::sum);
-                    break;
-                }
+            BigDecimal rate = rateThatGives(invoice, v.amount);
+            if (rate != null) {
+                addVote(votes, v.partyId, rate);
             }
         }
-        // the rate with the most votes wins (the first one seen, if tied)
-        for (Map.Entry<String, Map<BigDecimal, Integer>> e : votes.entrySet()) {
-            BigDecimal best = null;
-            int bestVotes = 0;
-            for (Map.Entry<BigDecimal, Integer> r : e.getValue().entrySet()) {
-                if (r.getValue() > bestVotes) {
-                    best = r.getKey();
-                    bestVotes = r.getValue();
-                }
-            }
-            res.partyRates.put(e.getKey(), best);
+
+        for (String partyId : votes.keySet()) {
+            result.partyRates.put(partyId, mostVotes(votes.get(partyId)));
         }
+    }
+
+    /**
+     * An "easy" voucher names exactly one invoice of its own party and is not a part payment.
+     * Returns that invoice, or null if the voucher is not easy.
+     */
+    private Invoice theOneInvoiceOf(Voucher v) {
+        if (v.partyId == null || v.refs.size() != 1 || saysPartPayment(v.narration)) {
+            return null;
+        }
+        List<Invoice> invoices = new ArrayList<>();
+        for (Invoice invoice : invoicesByRef.getOrDefault(v.refs.get(0), List.of())) {
+            if (invoice.partyId.equals(v.partyId)) {
+                invoices.add(invoice);
+            }
+        }
+        if (invoices.size() != 1) {
+            return null;
+        }
+        return invoices.get(0);
+    }
+
+    /** Try every TDS rate: which one turns the invoice into exactly this cash amount? Null if none. */
+    private static BigDecimal rateThatGives(Invoice invoice, long cash) {
+        for (BigDecimal rate : TDS_RATES) {
+            if (expectedCash(invoice, rate) == cash) {
+                return rate;
+            }
+        }
+        return null;
+    }
+
+    private static void addVote(Map<String, Map<BigDecimal, Integer>> votes, String partyId, BigDecimal rate) {
+        Map<BigDecimal, Integer> partyVotes = votes.get(partyId);
+        if (partyVotes == null) {
+            partyVotes = new LinkedHashMap<>();
+            votes.put(partyId, partyVotes);
+        }
+        partyVotes.put(rate, partyVotes.getOrDefault(rate, 0) + 1);
+    }
+
+    /** The rate with the most votes (the first one seen, if tied). */
+    private static BigDecimal mostVotes(Map<BigDecimal, Integer> partyVotes) {
+        BigDecimal bestRate = null;
+        int bestVotes = 0;
+        for (BigDecimal rate : partyVotes.keySet()) {
+            if (partyVotes.get(rate) > bestVotes) {
+                bestRate = rate;
+                bestVotes = partyVotes.get(rate);
+            }
+        }
+        return bestRate;
+    }
+
+    /**
+     * The cash expected for an invoice at a TDS rate:
+     *   cash = gross - TDS,   TDS = rate x net, rounded to the rupee.
+     */
+    static long expectedCash(Invoice invoice, BigDecimal rate) {
+        long tds = Parse.roundRupee(BigDecimal.valueOf(invoice.net).multiply(rate));
+        return invoice.gross - tds;
     }
 
     /** Rates to try for a party: its learned rate first, then all the others. */
-    private List<BigDecimal> ratesFor(String partyId) {
-        BigDecimal learned = res.partyRates.get(partyId);
-        if (learned == null) return TDS_RATES;
-        List<BigDecimal> out = new ArrayList<>(List.of(learned));
-        for (BigDecimal r : TDS_RATES) {
-            if (r.compareTo(learned) != 0) out.add(r);
+    private List<BigDecimal> ratesToTry(String partyId) {
+        BigDecimal learned = result.partyRates.get(partyId);
+        if (learned == null) {
+            return TDS_RATES;
         }
-        return out;
+        List<BigDecimal> rates = new ArrayList<>();
+        rates.add(learned);
+        for (BigDecimal rate : TDS_RATES) {
+            if (rate.compareTo(learned) != 0) {
+                rates.add(rate);
+            }
+        }
+        return rates;
     }
 
     /** Cash still to come for an invoice, at the party's learned rate. */
-    private long remaining(Invoice inv) {
-        return remaining(inv, res.partyRates.getOrDefault(inv.partyId, BigDecimal.ZERO));
+    private long stillDue(Invoice invoice) {
+        BigDecimal rate = result.partyRates.getOrDefault(invoice.partyId, BigDecimal.ZERO);
+        return stillDue(invoice, rate);
     }
 
-    private long remaining(Invoice inv, BigDecimal rate) {
-        return expectedCash(inv, rate) - res.paid.getOrDefault(inv.docNo, 0L);
+    /** Cash still to come for an invoice at this rate: expected cash minus what was already paid. */
+    private long stillDue(Invoice invoice, BigDecimal rate) {
+        long paidSoFar = result.paid.getOrDefault(invoice.docNo, 0L);
+        return expectedCash(invoice, rate) - paidSoFar;
     }
 
-    /** The party's unpaid invoices of the right kind, raised on or before the voucher date. */
+    /** The party's not-yet-paid invoices of the right type, raised on or before the voucher date. */
     private List<Invoice> openInvoices(Voucher v) {
-        String want = v.direction.equals("in") ? "Sales" : "Purchase";
-        List<Invoice> out = new ArrayList<>();
-        for (Invoice i : invoicesByParty.getOrDefault(v.partyId, List.of())) {
-            if (i.docType.equals(want) && !i.postingDate.isAfter(v.date) && !res.settledOn.containsKey(i.docNo)) {
-                out.add(i);
+        String wantedType = invoiceTypeFor(v);
+        List<Invoice> open = new ArrayList<>();
+        for (Invoice invoice : invoicesByParty.getOrDefault(v.partyId, List.of())) {
+            boolean rightType = invoice.docType.equals(wantedType);
+            boolean raisedBefore = !invoice.postingDate.isAfter(v.date);
+            boolean notPaidYet = !result.settledOn.containsKey(invoice.docNo);
+            if (rightType && raisedBefore && notPaidYet) {
+                open.add(invoice);
             }
         }
-        return out;
+        return open;
     }
 
-    // =====================================================================
+    // =========================================================================
     // STEP 3 - STAPLE SAP INVOICES TO TALLY VOUCHERS
-    //   3a matchSapByReference: the narration says "against Inv 2113" -> find
-    //      invoice INV-2113, but only accept it if the party AND the amount also
-    //      agree (references are often mistyped).
-    //   3b matchSapByPartyAndAmount: no usable reference -> same party + amount
-    //      after TDS. Tries one invoice, then 2-4 invoices together, then a part payment.
-    //   If two invoices fit equally well, we DON'T guess: mark "needs_review".
-    // =====================================================================
+    //   3a matchSapByReference: the narration says "against Inv 2111" -> find
+    //      INV-2111, but only accept it if the party AND the amount also agree
+    //      (references are often mistyped).
+    //   3b matchSapByPartyAndAmount: no usable reference -> same party and the amount
+    //      fits after TDS. Tries one invoice, then 2-4 invoices together, then a part payment.
+    //   If two invoices fit equally well we DON'T guess: the voucher needs a person.
+    // =========================================================================
 
-    /** How much of a voucher goes to one invoice. */
+    /** How much of a voucher's money goes to one invoice. */
     record Allocation(Invoice invoice, long paise) { }
 
-    /** Create the SAP->Tally staples, and remember how much of each invoice is now paid. */
-    private void linkSap(Voucher v, List<Allocation> allocations, String matchType, double confidence,
-                         Function<Invoice, String> reason, String rule) {
-        for (Allocation a : allocations) {
-            Invoice inv = a.invoice();
-            long paidNow = res.paid.getOrDefault(inv.docNo, 0L) + a.paise();
-            res.paid.put(inv.docNo, paidNow);
-            BigDecimal rate = res.partyRates.getOrDefault(inv.partyId, BigDecimal.ZERO);
-            if (paidNow >= expectedCash(inv, rate) - ONE_RUPEE) {      // fully paid (within Rs 1)
-                res.settledOn.putIfAbsent(inv.docNo, v.date);
-            }
-            Link link = new Link("sap", inv.docNo, "tally", v.voucherNo, matchType, confidence,
-                    reason.apply(inv), rule, v.voucherNo, a.paise());
-            res.links.add(link);
-            sapLinksOfVoucher.computeIfAbsent(v.voucherNo, k -> new ArrayList<>()).add(link);
+    /** Staple one invoice to a voucher, and note how much of the invoice is now paid. */
+    private void linkSap(Voucher v, Allocation allocation, String matchType, double confidence,
+                         String reason, String rule) {
+        Invoice invoice = allocation.invoice();
+        long paidNow = result.paid.getOrDefault(invoice.docNo, 0L) + allocation.paise();
+        result.paid.put(invoice.docNo, paidNow);
+
+        // Fully paid (within Rs 1)? Remember the date it was settled.
+        BigDecimal rate = result.partyRates.getOrDefault(invoice.partyId, BigDecimal.ZERO);
+        if (paidNow >= expectedCash(invoice, rate) - ONE_RUPEE) {
+            result.settledOn.putIfAbsent(invoice.docNo, v.date);
+        }
+
+        Link link = new Link("sap", invoice.docNo, "tally", v.voucherNo, matchType, confidence,
+                reason, rule, v.voucherNo, allocation.paise());
+        result.links.add(link);
+        addToList(sapLinksOfVoucher, v.voucherNo, link);
+    }
+
+    /** Staple several invoices to a voucher, all with the same reason. */
+    private void linkSapAll(Voucher v, List<Allocation> allocations, String matchType, double confidence,
+                            String reason, String rule) {
+        for (Allocation allocation : allocations) {
+            linkSap(v, allocation, matchType, confidence, reason, rule);
         }
     }
 
     /**
-     * Does {@code amount} exactly pay what is left on these invoices, at one TDS rate?
-     * First exactly, then within Rs 1 (TDS rounded the other way).
+     * Does this amount pay exactly what is still due on these invoices, at ONE TDS rate?
+     * First we try for an exact fit, then within Rs 1 (TDS rounded the other way).
      * Returns how the amount splits over the invoices, or null if it does not fit.
      */
-    private List<Allocation> fits(List<Invoice> invs, long amount) {
-        String partyId = invs.get(0).partyId;
+    private List<Allocation> fits(List<Invoice> invoices, long amount) {
+        String partyId = invoices.get(0).partyId;
         for (long tolerance : new long[]{0, ONE_RUPEE}) {
-            for (BigDecimal rate : ratesFor(partyId)) {
-                long[] rem = new long[invs.size()];
-                long sum = 0;
-                boolean allPositive = true;
-                for (int i = 0; i < invs.size(); i++) {
-                    rem[i] = remaining(invs.get(i), rate);
-                    sum += rem[i];
-                    if (rem[i] <= 0) allPositive = false;
+            for (BigDecimal rate : ratesToTry(partyId)) {
+                long[] due = new long[invoices.size()];
+                long total = 0;
+                boolean allStillDue = true;
+                for (int i = 0; i < invoices.size(); i++) {
+                    due[i] = stillDue(invoices.get(i), rate);
+                    total = total + due[i];
+                    if (due[i] <= 0) {
+                        allStillDue = false;
+                    }
                 }
-                if (allPositive && Math.abs(sum - amount) <= tolerance) {
-                    res.partyRates.putIfAbsent(partyId, rate);
-                    rem[rem.length - 1] += amount - sum;      // use exactly the cash paid
-                    List<Allocation> out = new ArrayList<>();
-                    for (int i = 0; i < invs.size(); i++) out.add(new Allocation(invs.get(i), rem[i]));
-                    return out;
+                if (allStillDue && Math.abs(total - amount) <= tolerance) {
+                    result.partyRates.putIfAbsent(partyId, rate);
+                    due[due.length - 1] += amount - total;      // so the parts add up to exactly the cash paid
+                    List<Allocation> split = new ArrayList<>();
+                    for (int i = 0; i < invoices.size(); i++) {
+                        split.add(new Allocation(invoices.get(i), due[i]));
+                    }
+                    return split;
                 }
             }
         }
         return null;
     }
 
-    // ----- 3a
+    // ---- 3a ------------------------------------------------------------------
     void matchSapByReference() {
         List<Voucher> vouchers = activeVouchers();
         vouchers.sort(BY_DATE_THEN_NUMBER);
-        for (Voucher v : vouchers) {
-            if (v.type.equals("Journal") || v.refs.isEmpty() || hasSapLink(v)) continue;
-            String want = v.direction.equals("in") ? "Sales" : "Purchase";
 
-            // every reference must point to exactly one open invoice of the right kind and party
-            List<Invoice> invs = new ArrayList<>();
-            boolean ok = true;
-            for (String ref : v.refs) {
-                List<Invoice> candidates = new ArrayList<>();
-                for (Invoice i : invoicesByRef.getOrDefault(ref, List.of())) {
-                    if (i.docType.equals(want) && (v.partyId == null || i.partyId.equals(v.partyId))
-                            && !res.settledOn.containsKey(i.docNo)) {
-                        candidates.add(i);
-                    }
-                }
-                if (candidates.size() != 1) {
-                    ok = false;
-                    break;
-                }
-                invs.add(candidates.get(0));
+        for (Voucher v : vouchers) {
+            if (isJournal(v) || v.refs.isEmpty() || hasSapLink(v)) {
+                continue;
             }
-            if (!ok || invs.stream().map(i -> i.partyId).distinct().count() != 1) continue;
-            if (v.partyId == null) v.partyId = invs.get(0).partyId;
+
+            // Every reference must point to exactly ONE open invoice of the right type and party
+            List<Invoice> invoices = findReferencedInvoices(v);
+            if (invoices == null) {
+                continue;
+            }
+            if (v.partyId == null) {
+                v.partyId = invoices.get(0).partyId;
+            }
 
             // ... and the amount must agree
-            List<Allocation> alloc = fits(invs, v.amount);
-            boolean part = false;
-            if (alloc == null && invs.size() == 1) {
-                Invoice inv = invs.get(0);
-                long rem = remaining(inv);
-                long gap = Math.abs(rem - v.amount);
-                if (digitSlip(rem, v.amount) || (0 < gap && gap <= HUNDRED_RUPEES)) {
-                    // the reference is right but the amount was keyed slightly wrong;
-                    // step 4 will flag the voucher as amount_mismatch
-                    alloc = List.of(new Allocation(inv, rem));
-                } else if (plausiblePart(inv, v)) {
-                    alloc = List.of(new Allocation(inv, v.amount));
-                    part = true;
+            List<Allocation> split = fits(invoices, v.amount);
+            boolean partPayment = false;
+            if (split == null && invoices.size() == 1) {
+                Invoice invoice = invoices.get(0);
+                if (slightlyOff(stillDue(invoice), v.amount)) {
+                    // The reference is right but the amount was typed slightly wrong.
+                    // Step 4 will flag the voucher as amount_mismatch.
+                    split = List.of(new Allocation(invoice, stillDue(invoice)));
+                } else if (looksLikePartPayment(invoice, v)) {
+                    split = List.of(new Allocation(invoice, v.amount));
+                    partPayment = true;
                 }
             }
-            if (alloc == null) continue;     // reference does not agree with the amount: leave it for 3b
-
-            boolean alreadyPart = false;
-            for (Allocation a : alloc) {
-                if (res.paid.getOrDefault(a.invoice().docNo, 0L) != 0) alreadyPart = true;
+            if (split == null) {
+                continue;       // the reference does not agree with the amount: leave it for 3b
             }
-            String suffix = (part || alreadyPart) ? "; part payment" : "";
-            linkSap(v, alloc, "exact", 1.0,
-                    inv -> "Reference " + inv.reference + " in narration" + suffix, "sap_tally_reference");
+
+            if (partlyPaidBefore(split)) {
+                partPayment = true;         // an earlier instalment exists, so this is one too
+            }
+            linkByReference(v, split, partPayment);
         }
     }
 
-    /**
-     * A first instalment: less than the balance, and either the narration says
-     * "part", or it is a round figure that is 20-80% of the balance.
-     */
-    private boolean plausiblePart(Invoice inv, Voucher v) {
-        long rem = remaining(inv);
-        if (!(0 < v.amount && v.amount < rem)) return false;
-        double share = (double) v.amount / rem;
-        return isPart(v.narration) || (v.amount % HUNDRED_RUPEES == 0 && 0.2 <= share && share <= 0.8);
+    /** One digit wrong, two digits swapped, or off by Rs 100 or less. */
+    private static boolean slightlyOff(long due, long amount) {
+        long gap = Math.abs(due - amount);
+        return digitSlip(due, amount) || (0 < gap && gap <= HUNDRED_RUPEES);
     }
 
-    // ----- 3b
-    void matchSapByPartyAndAmount() {
-        // vouchers in date order, so a second instalment sees the first one
-        List<Voucher> pending = new ArrayList<>();
-        for (Voucher v : activeVouchers()) {
-            if (!v.type.equals("Journal") && v.partyId != null && !hasSapLink(v)) pending.add(v);
-        }
-        pending.sort(BY_DATE_THEN_NUMBER);
-
-        for (Voucher v : pending) {
-            List<Invoice> open = openInvoices(v);
-
-            // (1) the amount pays exactly ONE open invoice
-            List<Invoice> singles = new ArrayList<>();
-            for (Invoice i : open) {
-                if (fits(List.of(i), v.amount) != null) singles.add(i);
-            }
-            if (singles.size() == 1) {
-                Invoice inv = singles.get(0);
-                boolean part = res.paid.getOrDefault(inv.docNo, 0L) != 0;
-                linkSap(v, fits(List.of(inv), v.amount), "fuzzy", 0.85,
-                        i -> "Party, amount (net of TDS) and date" + (part ? "; part payment" : ""),
-                        "sap_tally_party_amount");
-                continue;
-            }
-            if (singles.size() > 1) {
-                List<String> refs = new ArrayList<>();
-                for (Invoice i : singles.subList(0, Math.min(4, singles.size()))) refs.add(i.reference);
-                reviewVouchers.put(v.voucherNo, "Amount fits " + singles.size()
-                        + " open invoices of the party equally (" + String.join(", ", refs) + "); confirm which one");
-                continue;
-            }
-
-            // (2) the amount pays SEVERAL open invoices together
-            List<Invoice> combo = findCombo(v, open);
-            if (combo != null) {
-                linkSap(v, fits(combo, v.amount), "fuzzy", 0.85,
-                        i -> "Party, amount (net of TDS) and date", "sap_tally_party_amount_combo");
-                continue;
-            }
-            if (reviewVouchers.containsKey(v.voucherNo)) continue;
-
-            // (3) a first instalment with no usable reference
-            List<Invoice> candidates = new ArrayList<>();
-            for (Invoice i : open) {
-                if (plausiblePart(i, v) && roundShare(i, v)) candidates.add(i);
-            }
-            if (candidates.size() == 1) {
-                linkSap(v, List.of(new Allocation(candidates.get(0), v.amount)), "fuzzy", 0.85,
-                        i -> "Party, amount (net of TDS) and date; part payment", "sap_tally_part_payment");
-            } else if (candidates.size() > 1 && isPart(v.narration)) {
-                List<String> refs = new ArrayList<>();
-                for (Invoice i : candidates.subList(0, Math.min(4, candidates.size()))) refs.add(i.reference);
-                reviewVouchers.put(v.voucherNo, "Part payment could belong to any of " + String.join(", ", refs));
-            }
-        }
-    }
-
-    /** First instalments are a round share of the balance (e.g. 70%, rounded to Rs 100). */
-    private boolean roundShare(Invoice inv, Voucher v) {
-        long rem = remaining(inv);
-        for (int pct = 10; pct < 100; pct += 10) {
-            double target = (double) (rem * pct) / 100;
-            long roundedTo100 = (long) Math.rint(target / HUNDRED_RUPEES) * HUNDRED_RUPEES;
-            if (Math.abs(v.amount - roundedTo100) < 1 && Math.abs(v.amount - target) <= HUNDRED_RUPEES) {
+    /** Was any of these invoices already partly paid by an earlier voucher? */
+    private boolean partlyPaidBefore(List<Allocation> split) {
+        for (Allocation allocation : split) {
+            if (result.paid.getOrDefault(allocation.invoice().docNo, 0L) != 0) {
                 return true;
             }
         }
         return false;
     }
 
-    /** The smallest group (2 to 4) of open invoices whose balances add up to the voucher. Must be the ONLY one. */
-    private List<Invoice> findCombo(Voucher v, List<Invoice> open) {
-        List<Invoice> usable = new ArrayList<>();
-        for (Invoice i : open) {
-            long rem = remaining(i);
-            if (0 < rem && rem < v.amount) usable.add(i);
+    /** Staple each invoice with the reason "Reference INV-2111 in narration". */
+    private void linkByReference(Voucher v, List<Allocation> split, boolean partPayment) {
+        String extra = "";
+        if (partPayment) {
+            extra = "; part payment";
         }
-        if (usable.size() > 40) usable = usable.subList(0, 40);
-        for (int k = 2; k <= MAX_COMBO; k++) {
-            List<Invoice> firstHit = null;
-            int hits = 0;
-            for (List<Invoice> combo : combinations(usable, k)) {
-                if (fits(combo, v.amount) != null) {
-                    hits++;
-                    if (firstHit == null) firstHit = combo;
-                    if (hits > 1) break;
+        for (Allocation allocation : split) {
+            String reason = "Reference " + allocation.invoice().reference + " in narration" + extra;
+            linkSap(v, allocation, "exact", 1.0, reason, "sap_tally_reference");
+        }
+    }
+
+    /**
+     * The invoices the narration's references point to. Each reference must point to exactly one
+     * open invoice of the right type (and of the voucher's party, if known), and all of them must
+     * belong to one party. Returns null if that is not the case.
+     */
+    private List<Invoice> findReferencedInvoices(Voucher v) {
+        String wantedType = invoiceTypeFor(v);
+        List<Invoice> found = new ArrayList<>();
+        Set<String> parties = new HashSet<>();
+
+        for (String ref : v.refs) {
+            List<Invoice> candidates = new ArrayList<>();
+            for (Invoice invoice : invoicesByRef.getOrDefault(ref, List.of())) {
+                boolean rightType = invoice.docType.equals(wantedType);
+                boolean rightParty = v.partyId == null || invoice.partyId.equals(v.partyId);
+                boolean notPaidYet = !result.settledOn.containsKey(invoice.docNo);
+                if (rightType && rightParty && notPaidYet) {
+                    candidates.add(invoice);
                 }
             }
-            if (hits == 1) return firstHit;
-            if (hits > 1) {
-                reviewVouchers.put(v.voucherNo,
+            if (candidates.size() != 1) {
+                return null;                // none, or more than one: not usable
+            }
+            found.add(candidates.get(0));
+            parties.add(candidates.get(0).partyId);
+        }
+        if (parties.size() != 1) {
+            return null;                    // the references belong to different parties
+        }
+        return found;
+    }
+
+    /**
+     * A first instalment: less than what is due, and either the narration says "part",
+     * or it is a round figure (whole Rs 100) that is 20-80% of what is due.
+     */
+    private boolean looksLikePartPayment(Invoice invoice, Voucher v) {
+        long due = stillDue(invoice);
+        if (v.amount <= 0 || v.amount >= due) {
+            return false;
+        }
+        if (saysPartPayment(v.narration)) {
+            return true;
+        }
+        double share = (double) v.amount / due;
+        boolean roundFigure = v.amount % HUNDRED_RUPEES == 0;
+        return roundFigure && 0.2 <= share && share <= 0.8;
+    }
+
+    // ---- 3b ------------------------------------------------------------------
+    void matchSapByPartyAndAmount() {
+        for (Voucher v : vouchersWaitingForInvoice()) {
+            List<Invoice> open = openInvoices(v);
+            if (paysOneInvoice(v, open)) {
+                continue;
+            }
+            if (paysSeveralInvoices(v, open)) {
+                continue;
+            }
+            paysFirstInstalment(v, open);
+        }
+    }
+
+    /** Vouchers with a party but no invoice yet, in date order (so a 2nd instalment sees the 1st). */
+    private List<Voucher> vouchersWaitingForInvoice() {
+        List<Voucher> waiting = new ArrayList<>();
+        for (Voucher v : activeVouchers()) {
+            if (!isJournal(v) && v.partyId != null && !hasSapLink(v)) {
+                waiting.add(v);
+            }
+        }
+        waiting.sort(BY_DATE_THEN_NUMBER);
+        return waiting;
+    }
+
+    /**
+     * (1) Does the amount pay exactly ONE open invoice? Then staple it.
+     * If it fits 2 or more equally, we don't guess: a person must check.
+     * Returns true if the voucher is dealt with.
+     */
+    private boolean paysOneInvoice(Voucher v, List<Invoice> open) {
+        List<Invoice> fitting = new ArrayList<>();
+        for (Invoice invoice : open) {
+            if (fits(List.of(invoice), v.amount) != null) {
+                fitting.add(invoice);
+            }
+        }
+        if (fitting.size() == 1) {
+            Invoice invoice = fitting.get(0);
+            String reason = "Party, amount (net of TDS) and date";
+            if (result.paid.getOrDefault(invoice.docNo, 0L) != 0) {
+                reason = reason + "; part payment";
+            }
+            linkSapAll(v, fits(List.of(invoice), v.amount), "fuzzy", 0.85, reason, "sap_tally_party_amount");
+            return true;
+        }
+        if (fitting.size() > 1) {
+            reviewNotes.put(v.voucherNo, "Amount fits " + fitting.size()
+                    + " open invoices of the party equally (" + firstFourRefs(fitting) + "); confirm which one");
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * (2) Does the amount pay 2 to 4 open invoices together? Then staple them all.
+     * Returns true if the voucher is dealt with (stapled, or noted for review).
+     */
+    private boolean paysSeveralInvoices(Voucher v, List<Invoice> open) {
+        List<Invoice> group = findInvoiceGroup(v, open);
+        if (group != null) {
+            linkSapAll(v, fits(group, v.amount), "fuzzy", 0.85,
+                    "Party, amount (net of TDS) and date", "sap_tally_party_amount_combo");
+            return true;
+        }
+        return reviewNotes.containsKey(v.voucherNo);    // several groups fit: we don't guess
+    }
+
+    /** (3) Is it a first instalment (a round share of exactly one open invoice)? Then staple it. */
+    private void paysFirstInstalment(Voucher v, List<Invoice> open) {
+        List<Invoice> fitting = new ArrayList<>();
+        for (Invoice invoice : open) {
+            if (looksLikePartPayment(invoice, v) && isRoundShare(invoice, v)) {
+                fitting.add(invoice);
+            }
+        }
+        if (fitting.size() == 1) {
+            linkSap(v, new Allocation(fitting.get(0), v.amount), "fuzzy", 0.85,
+                    "Party, amount (net of TDS) and date; part payment", "sap_tally_part_payment");
+        } else if (fitting.size() > 1 && saysPartPayment(v.narration)) {
+            reviewNotes.put(v.voucherNo, "Part payment could belong to any of " + firstFourRefs(fitting));
+        }
+    }
+
+    /** "INV-2101, INV-2102, ..." (at most 4), for review notes. */
+    private static String firstFourRefs(List<Invoice> invoices) {
+        List<String> refs = new ArrayList<>();
+        for (int i = 0; i < invoices.size() && i < 4; i++) {
+            refs.add(invoices.get(i).reference);
+        }
+        return String.join(", ", refs);
+    }
+
+    /** First instalments are a round share of what is due: 10%, 20% ... 90%, rounded to Rs 100. */
+    private boolean isRoundShare(Invoice invoice, Voucher v) {
+        long due = stillDue(invoice);
+        for (int percent = 10; percent < 100; percent += 10) {
+            double share = (double) (due * percent) / 100;
+            long roundedTo100 = (long) Math.rint(share / HUNDRED_RUPEES) * HUNDRED_RUPEES;
+            if (Math.abs(v.amount - roundedTo100) < 1 && Math.abs(v.amount - share) <= HUNDRED_RUPEES) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * The smallest group (2 to 4) of open invoices that the voucher pays together.
+     * There must be only ONE such group; if there are more, we note it for review.
+     */
+    private List<Invoice> findInvoiceGroup(Voucher v, List<Invoice> open) {
+        List<Invoice> usable = new ArrayList<>();
+        for (Invoice invoice : open) {
+            long due = stillDue(invoice);
+            if (0 < due && due < v.amount) {
+                usable.add(invoice);
+            }
+        }
+        if (usable.size() > 40) {
+            usable = usable.subList(0, 40);     // keep the search small
+        }
+
+        for (int size = 2; size <= MAX_INVOICES_PER_VOUCHER; size++) {
+            List<Invoice> firstFit = null;
+            int fitCount = 0;
+            for (List<Invoice> group : combinations(usable, size)) {
+                if (fits(group, v.amount) != null) {
+                    fitCount++;
+                    if (firstFit == null) {
+                        firstFit = group;
+                    }
+                    if (fitCount > 1) {
+                        break;
+                    }
+                }
+            }
+            if (fitCount == 1) {
+                return firstFit;
+            }
+            if (fitCount > 1) {
+                reviewNotes.put(v.voucherNo,
                         "Amount equals more than one combination of open invoices; confirm which were paid");
                 return null;
             }
@@ -623,407 +872,609 @@ public class Reconciler {
         return null;
     }
 
-    // =====================================================================
+    // =========================================================================
     // STEP 4 - STAPLE TALLY VOUCHERS TO BANK LINES
     //   4a matchJournals: interest and bank-charge entries.
-    //   4b matchBankExact: same amount, same party, bank date between 5 days
-    //      before and 10 days after the voucher. Most links are made here.
-    //   4c matchBankManyToOne: one bank line = total of several vouchers.
-    //   4d matchBankAmountDiffers: same party and dates but the amount is a bit
-    //      off (bank charges or a typing mistake) -> link it AND flag it.
-    // =====================================================================
+    //   4b matchBankExact: same amount, same party, bank date between 5 days before
+    //      and 10 days after the voucher. Most staples are made here.
+    //   4c matchBankManyToOne: one bank line = the total of several vouchers.
+    //   4d matchBankAmountDiffers: same party and dates, amount a little off
+    //      (bank charges or a typing mistake) -> staple it AND flag it.
+    // =========================================================================
 
-    /** Create the staple between a voucher and a bank line. */
-    private void linkBank(Voucher v, BankLine b, String matchType, double confidence, String reason, String rule) {
-        Link link = new Link("tally", v.voucherNo, "bank", b.txnId, matchType, confidence, reason, rule,
+    /** Staple a voucher to a bank line. */
+    private void linkBank(Voucher v, BankLine line, String matchType, double confidence, String reason, String rule) {
+        Link link = new Link("tally", v.voucherNo, "bank", line.txnId, matchType, confidence, reason, rule,
                 v.voucherNo, 0);
-        res.links.add(link);
-        bankLinksOfVoucher.computeIfAbsent(v.voucherNo, k -> new ArrayList<>()).add(link);
-        linksOfBankLine.computeIfAbsent(b.txnId, k -> new ArrayList<>()).add(link);
+        result.links.add(link);
+        addToList(bankLinksOfVoucher, v.voucherNo, link);
+        addToList(linksOfBankLine, line.txnId, link);
     }
 
-    /** How alike the voucher's party name and the bank line's name are (0..1). */
-    private double nameScore(Voucher v, BankLine b) {
-        if (b.name.isEmpty()) return 0.0;
-        double best = Names.similarity(v.ledger, b.name);
+    /** How alike the voucher's party and the name on the bank line are (0 to 1). */
+    private double nameScore(Voucher v, BankLine line) {
+        if (line.name.isEmpty()) {
+            return 0.0;
+        }
+        double best = Names.similarity(v.ledger, line.name);
         if (v.partyId != null) {
-            best = Math.max(best, Names.similarity(d.parties.get(v.partyId).name(), b.name));
+            String sapName = data.parties.get(v.partyId).name();
+            best = Math.max(best, Names.similarity(sapName, line.name));
         }
         return best;
     }
 
-    /** True if the bank line clearly names a DIFFERENT SAP party than the voucher. */
-    private boolean bankNamesOtherParty(Voucher v, BankLine b) {
-        if (b.name.isEmpty()) return false;
-        if (nameScore(v, b) >= PARTY_THRESHOLD) return false;
+    /** True if the bank line clearly names a DIFFERENT SAP party than the voucher's. */
+    private boolean bankNamesOtherParty(Voucher v, BankLine line) {
+        if (line.name.isEmpty()) {
+            return false;                   // no name on the line: nothing against it
+        }
+        if (nameScore(v, line) >= SAME_PARTY) {
+            return false;                   // it names the voucher's own party
+        }
         double best = 0;
-        for (Data.Party p : d.parties.values()) best = Math.max(best, Names.similarity(p.name(), b.name));
-        return best >= PARTY_THRESHOLD;
+        for (Data.Party party : data.parties.values()) {
+            best = Math.max(best, Names.similarity(party.name(), line.name));
+        }
+        return best >= SAME_PARTY;
     }
 
-    // ----- 4a
+    // ---- 4a ------------------------------------------------------------------
     void matchJournals() {
         for (Voucher v : activeVouchers()) {
-            if (!v.type.equals("Journal")) continue;
-            String text = (v.ledger + " " + v.narration).toLowerCase(Locale.ROOT);
-            List<BankLine> sameMonth = new ArrayList<>();
-            for (BankLine b : d.bank.values()) {
-                if (b.date.getYear() == v.date.getYear() && b.date.getMonthValue() == v.date.getMonthValue()
-                        && b.direction.equals(v.direction) && isFree(b)) {
-                    sameMonth.add(b);
-                }
-            }
-            if (text.contains("interest")) {
-                List<BankLine> candidates = new ArrayList<>();
-                for (BankLine b : sameMonth) {
-                    if (b.kind.equals("interest") && b.amount == v.amount) candidates.add(b);
-                }
-                if (candidates.size() == 1) {
-                    linkBank(v, candidates.get(0), "exact", 1.0, "Journal books this interest credit",
-                            "journal_interest");
-                }
+            if (!isJournal(v)) {
                 continue;
             }
-            if (text.contains("charge")) {
-                List<BankLine> charges = new ArrayList<>();
-                for (BankLine b : sameMonth) {
-                    if (b.kind.equals("charge")) charges.add(b);
-                }
-                List<BankLine> chosen = chargeSubset(charges, v.amount);
-                if (chosen != null) {
-                    for (BankLine b : chosen) {
-                        linkBank(v, b, "fuzzy", 0.8, "Monthly journal books this bank charge", "journal_bank_charges");
-                    }
-                }
+            String text = (v.ledger + " " + v.narration).toLowerCase(Locale.ROOT);
+            if (text.contains("interest")) {
+                matchInterestJournal(v);
+            } else if (text.contains("charge")) {
+                matchChargesJournal(v);
             }
         }
     }
 
+    /** Bank lines nobody has taken yet, in the same month and direction as the voucher. */
+    private List<BankLine> freeLinesOfSameMonth(Voucher v) {
+        List<BankLine> lines = new ArrayList<>();
+        for (BankLine line : data.bank.values()) {
+            boolean sameMonth = line.date.getYear() == v.date.getYear()
+                    && line.date.getMonthValue() == v.date.getMonthValue();
+            if (sameMonth && line.direction.equals(v.direction) && isFree(line)) {
+                lines.add(line);
+            }
+        }
+        return lines;
+    }
+
+    /** Interest journal: staple it to the ONE interest line with the same amount. */
+    private void matchInterestJournal(Voucher v) {
+        List<BankLine> found = new ArrayList<>();
+        for (BankLine line : freeLinesOfSameMonth(v)) {
+            if (line.kind.equals("interest") && line.amount == v.amount) {
+                found.add(line);
+            }
+        }
+        if (found.size() == 1) {
+            linkBank(v, found.get(0), "exact", 1.0, "Journal books this interest credit", "journal_interest");
+        }
+    }
+
+    /** Bank-charges journal: staple it to the month's charge lines that add up to it. */
+    private void matchChargesJournal(Voucher v) {
+        List<BankLine> charges = new ArrayList<>();
+        for (BankLine line : freeLinesOfSameMonth(v)) {
+            if (line.kind.equals("charge")) {
+                charges.add(line);
+            }
+        }
+        List<BankLine> covered = chargesCoveredBy(charges, v.amount);
+        if (covered == null) {
+            return;
+        }
+        for (BankLine line : covered) {
+            linkBank(v, line, "fuzzy", 0.8, "Monthly journal books this bank charge", "journal_bank_charges");
+        }
+    }
+
     /**
-     * The bank-charge lines a month's charge journal covers: all of them, or all but
-     * 1-3 unusual ones whose total is exactly the difference.
+     * The bank-charge lines that a month's charge journal covers: all of them, or all
+     * except 1-3 unusual ones whose total is exactly the difference. Those left out
+     * become "Bank charge not booked in Tally" in step 5.
      */
-    static List<BankLine> chargeSubset(List<BankLine> charges, long amount) {
-        long total = 0;
-        for (BankLine b : charges) total += b.amount;
-        if (total == amount) return charges;
-        long excess = total - amount;
-        if (excess <= 0) return null;
-        // routine charges share one description pattern; try leaving out the unusual ones first
-        Map<String, Integer> patternCount = new HashMap<>();
-        for (BankLine b : charges) patternCount.merge(b.description.replaceAll("\\d", ""), 1, Integer::sum);
-        List<BankLine> ordered = new ArrayList<>(charges);
-        ordered.sort(Comparator.comparingInt(b -> patternCount.get(b.description.replaceAll("\\d", ""))));
-        List<BankLine> firstTwelve = ordered.subList(0, Math.min(12, ordered.size()));
-        for (int k = 1; k <= 3; k++) {
-            for (List<BankLine> drop : combinations(firstTwelve, k)) {
-                long sum = 0;
-                for (BankLine b : drop) sum += b.amount;
-                if (sum == excess) {
-                    List<BankLine> kept = new ArrayList<>(charges);
-                    kept.removeAll(drop);
-                    return kept;
+    static List<BankLine> chargesCoveredBy(List<BankLine> charges, long journalAmount) {
+        long total = sumOf(charges);
+        if (total == journalAmount) {
+            return charges;                 // the journal covers all of them
+        }
+        long notCovered = total - journalAmount;
+        if (notCovered <= 0) {
+            return null;
+        }
+
+        // Which 1 to 3 lines add up to exactly what is not covered? Try the unusual ones first.
+        List<BankLine> firstTwelve = rarestFirst(charges);
+        if (firstTwelve.size() > 12) {
+            firstTwelve = firstTwelve.subList(0, 12);
+        }
+        for (int size = 1; size <= 3; size++) {
+            for (List<BankLine> leftOut : combinations(firstTwelve, size)) {
+                if (sumOf(leftOut) == notCovered) {
+                    List<BankLine> covered = new ArrayList<>(charges);
+                    covered.removeAll(leftOut);
+                    return covered;
                 }
             }
         }
         return null;
     }
 
-    // ----- 4b
-    /** How good a bank line is for a voucher: cheque number first, then name, then closest date. */
-    private record BankScore(int sameCheque, double name, double closeness) implements Comparable<BankScore> {
-        @Override
-        public int compareTo(BankScore o) {
-            if (sameCheque != o.sameCheque) return sameCheque < o.sameCheque ? -1 : 1;
-            if (name != o.name) return name < o.name ? -1 : 1;
-            if (closeness != o.closeness) return closeness < o.closeness ? -1 : 1;
-            return 0;
+    private static long sumOf(List<BankLine> lines) {
+        long sum = 0;
+        for (BankLine line : lines) {
+            sum = sum + line.amount;
+        }
+        return sum;
+    }
+
+    /**
+     * Routine charges share one description ("RTGS CHGS INCL GST ..."); unusual ones are rare.
+     * Sorts the lines so the rarest descriptions (digits ignored) come first.
+     */
+    private static List<BankLine> rarestFirst(List<BankLine> charges) {
+        Map<String, Integer> howCommon = new HashMap<>();
+        for (BankLine line : charges) {
+            String pattern = line.description.replaceAll("\\d", "");
+            howCommon.put(pattern, howCommon.getOrDefault(pattern, 0) + 1);
+        }
+        List<BankLine> sorted = new ArrayList<>(charges);
+        sorted.sort(Comparator.comparingInt(line -> howCommon.get(line.description.replaceAll("\\d", ""))));
+        return sorted;
+    }
+
+    // ---- 4b ------------------------------------------------------------------
+
+    /** One possible voucher + bank line pair, with how good it is. */
+    private static class BankCandidate {
+        Voucher voucher;
+        BankLine line;
+        int sameCheque;         // 1 if both show the same cheque number
+        double nameScore;       // how alike the names are, rounded to 0.1
+        double closeness;       // 0 = same day; minus 1 per day apart; a bit worse if the bank is earlier
+
+        boolean sameScoreAs(BankCandidate other) {
+            return sameCheque == other.sameCheque && nameScore == other.nameScore && closeness == other.closeness;
         }
     }
 
-    private record Candidate(BankScore score, Voucher v, BankLine b) { }
+    /** Best pair first: same cheque number wins, then the more alike name, then the closer date. */
+    private static final Comparator<BankCandidate> BEST_FIRST =
+            Comparator.comparingInt((BankCandidate c) -> c.sameCheque)
+                    .thenComparingDouble(c -> c.nameScore)
+                    .thenComparingDouble(c -> c.closeness)
+                    .reversed();
 
-    /** Same direction and amount, inside the date window. Ties are not guessed. */
+    /** Same direction and amount, inside the date window. If two bank lines fit equally, we don't guess. */
     void matchBankExact() {
-        // bank lines grouped by direction + amount, for fast look-up
-        Map<String, List<BankLine>> byAmount = new HashMap<>();
-        for (BankLine b : d.bank.values()) {
-            if (!b.kind.equals("charge")) {
-                byAmount.computeIfAbsent(b.direction + "|" + b.amount, k -> new ArrayList<>()).add(b);
+        List<BankCandidate> candidates = allPossiblePairs();
+        candidates.sort(BEST_FIRST);
+
+        // The pairs of each voucher (to spot ties)
+        Map<String, List<BankCandidate>> candidatesOfVoucher = new HashMap<>();
+        for (BankCandidate c : candidates) {
+            addToList(candidatesOfVoucher, c.voucher.voucherNo, c);
+        }
+
+        // Take the best pairs first
+        for (BankCandidate c : candidates) {
+            if (hasBankLink(c.voucher) || !isFree(c.line)) {
+                continue;                   // one of the two is already stapled
+            }
+            if (hasEqualRival(c, candidatesOfVoucher.get(c.voucher.voucherNo))) {
+                reviewNotes.putIfAbsent(c.voucher.voucherNo,
+                        "Several bank lines with the same amount and date fit this voucher");
+                continue;                   // don't guess
+            }
+            linkBank(c.voucher, c.line, "exact", 1.0, "Same amount, party and date window", "tally_bank_amount_date");
+        }
+    }
+
+    /** Every voucher + bank line pair with the same direction and amount, inside the date window. */
+    private List<BankCandidate> allPossiblePairs() {
+        // Bank lines grouped by "direction|amount" (e.g. "in|88493804"), for a fast look-up
+        Map<String, List<BankLine>> linesByAmount = new HashMap<>();
+        for (BankLine line : data.bank.values()) {
+            if (!line.kind.equals("charge")) {
+                addToList(linesByAmount, line.direction + "|" + line.amount, line);
             }
         }
-        List<Candidate> candidates = new ArrayList<>();
+
+        List<BankCandidate> candidates = new ArrayList<>();
         for (Voucher v : activeVouchers()) {
-            if (v.type.equals("Journal")) continue;
-            for (BankLine b : byAmount.getOrDefault(v.direction + "|" + v.amount, List.of())) {
-                if (!inBankWindow(v, b) || bankNamesOtherParty(v, b)) continue;
-                long lag = daysBetween(v.date, b.date);
-                boolean sameCheque = !v.chequeNo.isEmpty() && !b.chequeNo.isEmpty()
-                        && stripZeros(v.chequeNo).equals(stripZeros(b.chequeNo));
-                double closeness = -Math.abs(lag) - (lag < 0 ? 0.5 : 0.0);   // a bank line before the voucher is a bit worse
-                BankScore score = new BankScore(sameCheque ? 1 : 0, Parse.round(nameScore(v, b), 1), closeness);
-                candidates.add(new Candidate(score, v, b));
-            }
-        }
-        candidates.sort(Comparator.comparing(Candidate::score).reversed());     // best first
-
-        Map<String, List<Candidate>> perVoucher = new HashMap<>();
-        for (Candidate c : candidates) perVoucher.computeIfAbsent(c.v().voucherNo, k -> new ArrayList<>()).add(c);
-
-        for (Candidate c : candidates) {
-            Voucher v = c.v();
-            BankLine b = c.b();
-            if (hasBankLink(v) || !isFree(b)) continue;
-            boolean tie = false;
-            for (Candidate other : perVoucher.get(v.voucherNo)) {
-                if (other.b() != b && isFree(other.b()) && other.score().compareTo(c.score()) == 0) tie = true;
-            }
-            if (tie) {
-                reviewVouchers.putIfAbsent(v.voucherNo, "Several bank lines with the same amount and date fit this voucher");
+            if (isJournal(v)) {
                 continue;
             }
-            linkBank(v, b, "exact", 1.0, "Same amount, party and date window", "tally_bank_amount_date");
-        }
-    }
-
-    private static String stripZeros(String s) {
-        int i = 0;
-        while (i < s.length() && s.charAt(i) == '0') i++;
-        return s.substring(i);
-    }
-
-    // ----- 4c
-    /** Several vouchers of one party paid/received in ONE bank line. */
-    void matchBankManyToOne() {
-        record PartyKey(String party, String direction) { }
-        Map<PartyKey, List<Voucher>> byParty = new LinkedHashMap<>();
-        for (Voucher v : activeVouchers()) {
-            if (v.type.equals("Journal") || hasBankLink(v)) continue;
-            String party = v.partyId != null && !v.partyId.isEmpty() ? v.partyId : v.ledger;
-            byParty.computeIfAbsent(new PartyKey(party, v.direction), k -> new ArrayList<>()).add(v);
-        }
-        List<BankLine> lines = new ArrayList<>(d.bank.values());
-        lines.sort(Comparator.comparingInt(b -> b.lineNo));
-        for (BankLine b : lines) {
-            if (!isFree(b) || b.kind.equals("charge") || b.name.isEmpty()) continue;
-            for (Map.Entry<PartyKey, List<Voucher>> e : byParty.entrySet()) {
-                if (!e.getKey().direction().equals(b.direction)) continue;
-                List<Voucher> near = new ArrayList<>();
-                for (Voucher v : e.getValue()) {
-                    if (!hasBankLink(v) && inBankWindow(v, b) && nameScore(v, b) >= PARTY_THRESHOLD) near.add(v);
-                }
-                // exact total first; then (receipts only) total minus the customer's bank charges
-                List<Voucher> found = null;
-                long shortBy = 0;
-                search:
-                for (boolean exact : new boolean[]{true, false}) {
-                    for (int k = 2; k <= Math.min(near.size(), 5); k++) {
-                        for (List<Voucher> combo : combinations(near, k)) {
-                            long gap = -b.amount;
-                            for (Voucher v : combo) gap += v.amount;
-                            boolean chargesOnly = !exact && b.direction.equals("in") && 0 < gap && gap <= HUNDRED_RUPEES;
-                            if (gap == 0 || chargesOnly) {
-                                found = combo;
-                                shortBy = gap;
-                                break search;
-                            }
-                        }
-                    }
-                }
-                if (found != null) {
-                    for (Voucher v : found) {
-                        linkBank(v, b, "fuzzy", 0.8, "One bank line for several vouchers", "tally_bank_many_to_one");
-                        if (shortBy != 0) {
-                            List<String> others = new ArrayList<>();
-                            for (Voucher x : found) {
-                                if (x != v) others.add(x.voucherNo);
-                            }
-                            addException("tally", v.voucherNo, "amount_mismatch",
-                                    "Bank credit is Rs " + Parse.fmtRupees(shortBy) + " less than this voucher and "
-                                            + String.join(", ", others) + " together: customer's bank deducted charges",
-                                    v.date);
-                        }
-                    }
-                    break;
+            for (BankLine line : linesByAmount.getOrDefault(v.direction + "|" + v.amount, List.of())) {
+                if (inBankWindow(v, line) && !bankNamesOtherParty(v, line)) {
+                    candidates.add(scorePair(v, line));
                 }
             }
         }
+        return candidates;
     }
 
-    // ----- 4d
-    private record NearMiss(long days, long diff, BankLine b, String why) { }
-
-    /** Same party and date window, but the amount is off by bank charges or a typing slip. */
-    void matchBankAmountDiffers() {
-        List<Voucher> free = new ArrayList<>();
-        for (Voucher v : activeVouchers()) {
-            if (!v.type.equals("Journal") && !hasBankLink(v)) free.add(v);
-        }
-        free.sort(BY_DATE_THEN_NUMBER);
-        for (Voucher v : free) {
-            List<NearMiss> candidates = new ArrayList<>();
-            for (BankLine b : d.bank.values()) {
-                if (!isFree(b) || !b.direction.equals(v.direction) || b.kind.equals("charge") || !inBankWindow(v, b)) {
-                    continue;
-                }
-                if (nameScore(v, b) < PARTY_THRESHOLD) continue;
-                long diff = b.amount - v.amount;
-                String why = null;
-                if (diff < 0 && -diff <= HUNDRED_RUPEES && v.direction.equals("in")) {
-                    why = "charges";        // customer's bank kept a small fee
-                } else if (digitSlip(v.amount, b.amount)) {
-                    why = "typo";           // one digit wrong, or two digits swapped
-                } else if (Math.abs(diff) <= HUNDRED_RUPEES) {
-                    why = "small";
-                }
-                if (why != null) {
-                    candidates.add(new NearMiss(Math.abs(daysBetween(v.date, b.date)), Math.abs(diff), b, why));
-                }
+    /** Is another free bank line exactly as good for this voucher? Then we can't choose. */
+    private boolean hasEqualRival(BankCandidate c, List<BankCandidate> sameVoucher) {
+        for (BankCandidate other : sameVoucher) {
+            if (other.line != c.line && isFree(other.line) && other.sameScoreAs(c)) {
+                return true;
             }
-            if (candidates.isEmpty()) continue;
-            candidates.sort(Comparator.comparingLong(NearMiss::days).thenComparingLong(NearMiss::diff));
-            if (candidates.size() > 1 && candidates.get(0).days() == candidates.get(1).days()
-                    && candidates.get(0).diff() == candidates.get(1).diff()) {
-                continue;                   // two equally good bank lines: don't guess
-            }
-            NearMiss best = candidates.get(0);
-            BankLine b = best.b();
-            linkBank(v, b, "fuzzy", 0.8, "Same transaction, amounts differ (see exceptions)", "tally_bank_amount_mismatch");
-            String note;
-            if (best.why().equals("charges")) {
-                note = "Bank credit is Rs " + Parse.fmtRupees(v.amount - b.amount)
-                        + " less than the voucher: customer's bank deducted charges";
-            } else {
-                String verb = v.direction.equals("in") ? "received" : "paid";
-                note = "Voucher says " + Parse.fmtRupees(v.amount) + ", bank " + verb + " " + Parse.fmtRupees(b.amount);
-            }
-            addException("tally", v.voucherNo, "amount_mismatch", note, v.date);
-        }
-    }
-
-    /** Two amounts that differ by one mistyped digit, or two swapped neighbouring digits. */
-    static boolean digitSlip(long a, long b) {
-        String sa = Long.toString(a);
-        String sb = Long.toString(b);
-        if (sa.length() != sb.length() || sa.equals(sb)) return false;
-        List<Integer> diffs = new ArrayList<>();
-        for (int i = 0; i < sa.length(); i++) {
-            if (sa.charAt(i) != sb.charAt(i)) diffs.add(i);
-        }
-        if (diffs.size() == 1) return true;
-        if (diffs.size() == 2) {
-            int i = diffs.get(0);
-            int j = diffs.get(1);
-            return j == i + 1 && sa.charAt(i) == sb.charAt(j) && sa.charAt(j) == sb.charAt(i);
         }
         return false;
     }
 
-    // =====================================================================
+    private BankCandidate scorePair(Voucher v, BankLine line) {
+        BankCandidate c = new BankCandidate();
+        c.voucher = v;
+        c.line = line;
+
+        c.sameCheque = 0;
+        if (!v.chequeNo.isEmpty() && !line.chequeNo.isEmpty()
+                && Helpers.stripLeadingZeros(v.chequeNo).equals(Helpers.stripLeadingZeros(line.chequeNo))) {
+            c.sameCheque = 1;
+        }
+
+        c.nameScore = Parse.round(nameScore(v, line), 1);
+
+        long days = daysBetween(v.date, line.date);
+        c.closeness = -Math.abs(days);
+        if (days < 0) {
+            c.closeness = c.closeness - 0.5;    // the bank before the voucher is a little less likely
+        }
+        return c;
+    }
+
+    // ---- 4c ------------------------------------------------------------------
+
+    /** Several vouchers of one party, paid or received in ONE bank line. */
+    void matchBankManyToOne() {
+        Map<String, List<Voucher>> vouchersByParty = vouchersWithoutBankLineByParty();
+
+        for (BankLine line : bankLinesInStatementOrder()) {
+            if (!isFree(line) || line.kind.equals("charge") || line.name.isEmpty()) {
+                continue;
+            }
+            for (List<Voucher> partyVouchers : vouchersByParty.values()) {
+                if (!partyVouchers.get(0).direction.equals(line.direction)) {
+                    continue;
+                }
+                VoucherGroup group = findVoucherGroup(nearVouchers(partyVouchers, line), line);
+                if (group != null) {
+                    linkGroup(group, line);
+                    break;                  // this bank line is used up
+                }
+            }
+        }
+    }
+
+    /** Vouchers with no bank line yet, grouped by "party|direction". */
+    private Map<String, List<Voucher>> vouchersWithoutBankLineByParty() {
+        Map<String, List<Voucher>> byParty = new LinkedHashMap<>();
+        for (Voucher v : activeVouchers()) {
+            if (isJournal(v) || hasBankLink(v)) {
+                continue;
+            }
+            String party = v.ledger;
+            if (v.partyId != null && !v.partyId.isEmpty()) {
+                party = v.partyId;
+            }
+            addToList(byParty, party + "|" + v.direction, v);
+        }
+        return byParty;
+    }
+
+    private List<BankLine> bankLinesInStatementOrder() {
+        List<BankLine> lines = new ArrayList<>(data.bank.values());
+        lines.sort(Comparator.comparingInt(line -> line.lineNo));
+        return lines;
+    }
+
+    /** The party's free vouchers near the bank date, whose name fits the bank line. */
+    private List<Voucher> nearVouchers(List<Voucher> partyVouchers, BankLine line) {
+        List<Voucher> near = new ArrayList<>();
+        for (Voucher v : partyVouchers) {
+            if (!hasBankLink(v) && inBankWindow(v, line) && nameScore(v, line) >= SAME_PARTY) {
+                near.add(v);
+            }
+        }
+        return near;
+    }
+
+    /** Staple every voucher of the group to the bank line; flag them if the bank kept a fee. */
+    private void linkGroup(VoucherGroup group, BankLine line) {
+        for (Voucher v : group.vouchers) {
+            linkBank(v, line, "fuzzy", 0.8, "One bank line for several vouchers", "tally_bank_many_to_one");
+            if (group.shortBy != 0) {
+                addException("tally", v.voucherNo, "amount_mismatch",
+                        "Bank credit is Rs " + Parse.fmtRupees(group.shortBy) + " less than this voucher and "
+                                + othersInGroup(group.vouchers, v) + " together: customer's bank deducted charges",
+                        v.date);
+            }
+        }
+    }
+
+    /** A group of vouchers paid by one bank line, and by how much the bank line is short (0 if exact). */
+    private static class VoucherGroup {
+        List<Voucher> vouchers;
+        long shortBy;
+    }
+
+    /**
+     * 2 to 5 vouchers whose total equals the bank line.
+     * First we look for an exact total; then (money in only) a total up to Rs 100 more
+     * than the bank line: the customer's bank kept a small fee.
+     */
+    private VoucherGroup findVoucherGroup(List<Voucher> near, BankLine line) {
+        for (boolean exactOnly : new boolean[]{true, false}) {
+            for (int size = 2; size <= Math.min(near.size(), 5); size++) {
+                for (List<Voucher> vouchers : combinations(near, size)) {
+                    long total = 0;
+                    for (Voucher v : vouchers) {
+                        total = total + v.amount;
+                    }
+                    long gap = total - line.amount;
+                    boolean bankKeptAFee = !exactOnly && line.direction.equals("in") && 0 < gap && gap <= HUNDRED_RUPEES;
+                    if (gap == 0 || bankKeptAFee) {
+                        VoucherGroup group = new VoucherGroup();
+                        group.vouchers = vouchers;
+                        group.shortBy = gap;
+                        return group;
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    /** The voucher numbers in the group except this one, e.g. "RCT-0485". */
+    private static String othersInGroup(List<Voucher> group, Voucher me) {
+        List<String> others = new ArrayList<>();
+        for (Voucher v : group) {
+            if (v != me) {
+                others.add(v.voucherNo);
+            }
+        }
+        return String.join(", ", others);
+    }
+
+    // ---- 4d ------------------------------------------------------------------
+
+    /** A bank line that is almost right for a voucher. */
+    private static class NearMiss {
+        BankLine line;
+        long daysApart;
+        long amountGap;
+        String why;         // "charges", "typo" or "small"
+    }
+
+    /** Same party and date window, but the amount is off by bank charges or a typing slip. */
+    void matchBankAmountDiffers() {
+        List<Voucher> unstapled = new ArrayList<>();
+        for (Voucher v : activeVouchers()) {
+            if (!isJournal(v) && !hasBankLink(v)) {
+                unstapled.add(v);
+            }
+        }
+        unstapled.sort(BY_DATE_THEN_NUMBER);
+
+        for (Voucher v : unstapled) {
+            List<NearMiss> nearMisses = findNearMisses(v);
+            if (nearMisses.isEmpty()) {
+                continue;
+            }
+            // Closest date first, then smallest gap
+            nearMisses.sort(Comparator.comparingLong((NearMiss n) -> n.daysApart).thenComparingLong(n -> n.amountGap));
+            if (topTwoAreEqual(nearMisses)) {
+                continue;                   // two equally good bank lines: don't guess
+            }
+
+            NearMiss best = nearMisses.get(0);
+            linkBank(v, best.line, "fuzzy", 0.8, "Same transaction, amounts differ (see exceptions)", "tally_bank_amount_mismatch");
+            addException("tally", v.voucherNo, "amount_mismatch", mismatchNote(v, best), v.date);
+        }
+    }
+
+    private static boolean topTwoAreEqual(List<NearMiss> sorted) {
+        if (sorted.size() < 2) {
+            return false;
+        }
+        NearMiss best = sorted.get(0);
+        NearMiss second = sorted.get(1);
+        return best.daysApart == second.daysApart && best.amountGap == second.amountGap;
+    }
+
+    /** "Bank credit is Rs 23.60 less than the voucher ..." or "Voucher says 105686.66, bank paid 105668.66". */
+    private static String mismatchNote(Voucher v, NearMiss best) {
+        if (best.why.equals("charges")) {
+            return "Bank credit is Rs " + Parse.fmtRupees(v.amount - best.line.amount)
+                    + " less than the voucher: customer's bank deducted charges";
+        }
+        String verb = "paid";
+        if (v.direction.equals("in")) {
+            verb = "received";
+        }
+        return "Voucher says " + Parse.fmtRupees(v.amount) + ", bank " + verb + " " + Parse.fmtRupees(best.line.amount);
+    }
+
+    /** Free bank lines of the same party and dates whose amount is a little off. */
+    private List<NearMiss> findNearMisses(Voucher v) {
+        List<NearMiss> nearMisses = new ArrayList<>();
+        for (BankLine line : data.bank.values()) {
+            if (!isFree(line) || !line.direction.equals(v.direction) || line.kind.equals("charge")
+                    || !inBankWindow(v, line)) {
+                continue;
+            }
+            if (nameScore(v, line) < SAME_PARTY) {
+                continue;                   // a different party
+            }
+            long gap = line.amount - v.amount;
+            String why = null;
+            if (gap < 0 && -gap <= HUNDRED_RUPEES && v.direction.equals("in")) {
+                why = "charges";            // the customer's bank kept a small fee
+            } else if (digitSlip(v.amount, line.amount)) {
+                why = "typo";               // one digit wrong, or two digits swapped
+            } else if (Math.abs(gap) <= HUNDRED_RUPEES) {
+                why = "small";              // off by Rs 100 or less
+            }
+            if (why != null) {
+                NearMiss n = new NearMiss();
+                n.line = line;
+                n.daysApart = Math.abs(daysBetween(v.date, line.date));
+                n.amountGap = Math.abs(gap);
+                n.why = why;
+                nearMisses.add(n);
+            }
+        }
+        return nearMisses;
+    }
+
+    // =========================================================================
     // STEP 5 - MAKE THE PROBLEMS LIST (exceptions.csv)
-    // Everything still un-stapled gets ONE row with a note a finance person can
-    // act on: duplicate, amount_mismatch, needs_review or unmatched.
-    // If one record has two problems, we keep the most important one.
-    // Special case: a voucher in the last 10 days of the data whose bank line may
-    // simply not have arrived yet is "in transit", not a problem.
-    // =====================================================================
+    // Everything still unstapled gets ONE row with a note a finance person can act on:
+    // duplicate, amount_mismatch, needs_review or unmatched.
+    // If a record has two problems, we keep the most important one.
+    // Special case: a voucher in the last 10 days of the data, whose bank line may
+    // simply not have arrived yet, is "in transit", not a problem.
+    // =========================================================================
+
+    /** Lower number = more important. */
     private static final Map<String, Integer> IMPORTANCE =
             Map.of("duplicate", 0, "amount_mismatch", 1, "needs_review", 2, "unmatched", 3);
 
+    /** Add a problem, unless the record already has a more important one. */
     private void addException(String source, String recordId, String type, String note, LocalDate date) {
         String key = source + "|" + recordId;
-        ExceptionItem current = res.exceptions.get(key);
+        ExceptionItem current = result.exceptions.get(key);
         if (current == null || IMPORTANCE.get(type) < IMPORTANCE.get(current.type)) {
-            res.exceptions.put(key, new ExceptionItem(source, recordId, type, note, date));
+            result.exceptions.put(key, new ExceptionItem(source, recordId, type, note, date));
         }
     }
 
     private boolean hasException(Voucher v) {
-        return res.exceptions.containsKey("tally|" + v.voucherNo);
+        return result.exceptions.containsKey("tally|" + v.voucherNo);
     }
 
     void buildExceptions() {
-        // duplicates
-        for (Map.Entry<String, String> e : res.duplicates.entrySet()) {
-            Voucher v = d.vouchers.get(e.getKey());
-            addException("tally", v.voucherNo, "duplicate", "Same payment entered twice (see " + e.getValue() + ")", v.date);
-        }
-        // booked on the wrong side
-        for (Map.Entry<String, String> e : wrongSide.entrySet()) {
-            Voucher v = d.vouchers.get(e.getKey());
-            String what = v.direction.equals("out") ? "a payment out" : "a receipt in";
-            String seen = hasBankLink(v) ? " and the bank line" : "";
-            addException("tally", v.voucherNo, "needs_review", "Booked as a " + e.getValue() + " but the narration"
-                    + seen + " show " + what + "; correct the voucher type", v.date);
-        }
-        // undecided cases (unless they got fully linked later)
-        for (Map.Entry<String, String> e : reviewVouchers.entrySet()) {
-            Voucher v = d.vouchers.get(e.getKey());
-            if (hasSapLink(v) && hasBankLink(v)) continue;
-            addException("tally", v.voucherNo, "needs_review", e.getValue(), v.date);
-        }
-        // vouchers with no bank line
-        LocalDate lastBankDate = null;
-        for (BankLine b : d.bank.values()) {
-            if (lastBankDate == null || b.date.isAfter(lastBankDate)) lastBankDate = b.date;
-        }
-        for (Voucher v : activeVouchers()) {
-            if (hasBankLink(v) || hasException(v)) continue;
-            if (lastBankDate != null && v.date.plusDays(BANK_DAYS_AFTER).isAfter(lastBankDate)) {
-                res.inTransit.add(v.voucherNo);     // its bank line may arrive after the statement ends
-                continue;
-            }
-            String what = v.direction.equals("in") ? "receipt" : "payment";
-            String cheque = v.chequeNo.isEmpty() ? "" : " (cheque " + v.chequeNo + " not yet cleared?)";
-            addException("tally", v.voucherNo, "unmatched",
-                    "No bank line found for this " + what + " of " + Parse.fmtRupees(v.amount) + cheque, v.date);
-        }
-        // vouchers of a known party with no SAP invoice
-        for (Voucher v : activeVouchers()) {
-            if (isReceiptOrPayment(v) && v.partyId != null && !hasSapLink(v) && !hasException(v)) {
-                String kind = v.direction.equals("in") ? "sales invoice" : "purchase invoice";
-                addException("tally", v.voucherNo, "unmatched", "No open SAP " + kind + " of "
-                        + d.parties.get(v.partyId).name() + " matches " + Parse.fmtRupees(v.amount), v.date);
-            }
-        }
-        // bank lines with no voucher
-        for (BankLine b : d.bank.values()) {
-            if (!isFree(b)) continue;
-            String note;
-            if (b.kind.equals("charge")) {
-                note = "Bank charge not booked in Tally";
-            } else if (b.kind.equals("interest")) {
-                note = "Interest credit not booked in Tally";
-            } else {
-                String who = b.name.isEmpty() ? b.description : b.name;
-                note = b.direction.equals("in")
-                        ? "Money received (" + who + ") but no receipt voucher in Tally"
-                        : "Money paid (" + who + ") but no payment voucher in Tally";
-            }
-            addException("bank", b.txnId, "unmatched", note, b.date);
+        addDuplicateProblems();
+        addWrongSideProblems();
+        addReviewProblems();
+        addVouchersWithoutBankLine();
+        addVouchersWithoutInvoice();
+        addBankLinesWithoutVoucher();
+    }
+
+    private void addDuplicateProblems() {
+        for (String copyNo : result.duplicates.keySet()) {
+            Voucher copy = data.vouchers.get(copyNo);
+            String originalNo = result.duplicates.get(copyNo);
+            addException("tally", copyNo, "duplicate", "Same payment entered twice (see " + originalNo + ")", copy.date);
         }
     }
 
-    // =====================================================================
-    // Utility: all groups of k items, in order (like Python's itertools.combinations)
-    // e.g. combinations([A,B,C], 2) = [A,B], [A,C], [B,C]
-    // =====================================================================
-    static <T> List<List<T>> combinations(List<T> items, int k) {
-        List<List<T>> out = new ArrayList<>();
-        int n = items.size();
-        if (k > n || k <= 0) return out;
-        int[] idx = new int[k];
-        for (int i = 0; i < k; i++) idx[i] = i;
-        while (true) {
-            List<T> combo = new ArrayList<>(k);
-            for (int i : idx) combo.add(items.get(i));
-            out.add(combo);
-            // move to the next combination
-            int i = k - 1;
-            while (i >= 0 && idx[i] == n - k + i) i--;
-            if (i < 0) return out;
-            idx[i]++;
-            for (int j = i + 1; j < k; j++) idx[j] = idx[j - 1] + 1;
+    private void addWrongSideProblems() {
+        for (String voucherNo : wrongSide.keySet()) {
+            Voucher v = data.vouchers.get(voucherNo);
+            String bookedAs = wrongSide.get(voucherNo);
+            String reallyIs = "a receipt in";
+            if (v.direction.equals("out")) {
+                reallyIs = "a payment out";
+            }
+            String evidence = "";
+            if (hasBankLink(v)) {
+                evidence = " and the bank line";
+            }
+            addException("tally", voucherNo, "needs_review", "Booked as a " + bookedAs + " but the narration"
+                    + evidence + " show " + reallyIs + "; correct the voucher type", v.date);
+        }
+    }
+
+    /** The "we did not guess" cases, unless they got fully stapled later anyway. */
+    private void addReviewProblems() {
+        for (String voucherNo : reviewNotes.keySet()) {
+            Voucher v = data.vouchers.get(voucherNo);
+            if (hasSapLink(v) && hasBankLink(v)) {
+                continue;
+            }
+            addException("tally", voucherNo, "needs_review", reviewNotes.get(voucherNo), v.date);
+        }
+    }
+
+    private void addVouchersWithoutBankLine() {
+        LocalDate lastBankDate = null;
+        for (BankLine line : data.bank.values()) {
+            if (lastBankDate == null || line.date.isAfter(lastBankDate)) {
+                lastBankDate = line.date;
+            }
+        }
+
+        for (Voucher v : activeVouchers()) {
+            if (hasBankLink(v) || hasException(v)) {
+                continue;
+            }
+            // Near the end of the statement? Its bank line may arrive later: "in transit", not a problem.
+            if (lastBankDate != null && v.date.plusDays(BANK_DAYS_AFTER).isAfter(lastBankDate)) {
+                result.inTransit.add(v.voucherNo);
+                continue;
+            }
+            String what = "payment";
+            if (v.direction.equals("in")) {
+                what = "receipt";
+            }
+            String cheque = "";
+            if (!v.chequeNo.isEmpty()) {
+                cheque = " (cheque " + v.chequeNo + " not yet cleared?)";
+            }
+            addException("tally", v.voucherNo, "unmatched",
+                    "No bank line found for this " + what + " of " + Parse.fmtRupees(v.amount) + cheque, v.date);
+        }
+    }
+
+    private void addVouchersWithoutInvoice() {
+        for (Voucher v : activeVouchers()) {
+            if (isReceiptOrPayment(v) && v.partyId != null && !hasSapLink(v) && !hasException(v)) {
+                String kind = "purchase invoice";
+                if (v.direction.equals("in")) {
+                    kind = "sales invoice";
+                }
+                String partyName = data.parties.get(v.partyId).name();
+                addException("tally", v.voucherNo, "unmatched", "No open SAP " + kind + " of "
+                        + partyName + " matches " + Parse.fmtRupees(v.amount), v.date);
+            }
+        }
+    }
+
+    private void addBankLinesWithoutVoucher() {
+        for (BankLine line : data.bank.values()) {
+            if (!isFree(line)) {
+                continue;
+            }
+            String note;
+            if (line.kind.equals("charge")) {
+                note = "Bank charge not booked in Tally";
+            } else if (line.kind.equals("interest")) {
+                note = "Interest credit not booked in Tally";
+            } else {
+                String who = line.name;
+                if (who.isEmpty()) {
+                    who = line.description;
+                }
+                if (line.direction.equals("in")) {
+                    note = "Money received (" + who + ") but no receipt voucher in Tally";
+                } else {
+                    note = "Money paid (" + who + ") but no payment voucher in Tally";
+                }
+            }
+            addException("bank", line.txnId, "unmatched", note, line.date);
         }
     }
 }

@@ -95,13 +95,22 @@ public final class Dashboard {
         for (Link l : res.links) {
             for (String m : Output.linkMonths(l, data)) {
                 if (!stats.containsKey(m)) continue;
-                stats.get(m).merge(l.matchType, 1, Integer::sum);
-                stats.get(m).merge(l.leftSource.equals("sap") ? "sap_tally" : "tally_bank", 1, Integer::sum);
-                rules.get(m).merge(l.rule, 1, Integer::sum);
+                addOne(stats.get(m), l.matchType);              // exact / fuzzy / review
+                if (l.leftSource.equals("sap")) {
+                    addOne(stats.get(m), "sap_tally");
+                } else {
+                    addOne(stats.get(m), "tally_bank");
+                }
+                addOne(rules.get(m), l.rule);                   // which step made it
             }
         }
         payload.put("links", stats);
         payload.put("rules", rules);
+    }
+
+    /** counts[key] = counts[key] + 1 */
+    private static void addOne(Map<String, Integer> counts, String key) {
+        counts.put(key, counts.getOrDefault(key, 0) + 1);
     }
 
     /** Per month: how many vouchers and bank lines are linked. */
@@ -145,7 +154,11 @@ public final class Dashboard {
             row.put("id", no);
             row.put("party", v.ledger);
             row.put("amount", new Json.Money(v.amount));
-            row.put("dir", v.direction.equals("in") ? "receipt" : "payment");
+            if (v.direction.equals("in")) {
+                row.put("dir", "receipt");
+            } else {
+                row.put("dir", "payment");
+            }
             rows.add(row);
         }
         return rows;

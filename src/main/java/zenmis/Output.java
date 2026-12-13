@@ -1,6 +1,7 @@
 package zenmis;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -9,17 +10,18 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Writes matches.csv, exceptions.csv and mis_summary.json.
+ * Writes the answer files: matches.csv, exceptions.csv and mis_summary.json.
  *
- * Which month a row belongs to (same rules as the July answer key):
- *   SAP-Tally link   -> month of the Tally voucher
- *   Tally-Bank link  -> month of the voucher AND month of the bank line (can be in both)
- *   exception        -> month of the flagged record
+ * Which month a row belongs to (the same rules as the July answer key):
+ *   SAP-Tally link   -> the month of the Tally voucher
+ *   Tally-Bank link  -> the month of the voucher AND the month of the bank line (can be in both)
+ *   exception        -> the month of the record it is about
  */
 public final class Output {
     private Output() { }
@@ -28,81 +30,144 @@ public final class Output {
             "right_id", "match_type", "confidence", "reason");
     static final List<String> EXCEPTION_COLUMNS = List.of("source", "record_id", "exception_type", "note");
 
+    // =========================================================================
+    // Match ids
+    // =========================================================================
+
+    /**
+     * One match_id per payment group (a voucher with its invoices and bank lines),
+     * numbered M00001, M00002 ... in date order, so the ids are the same on every run.
+     */
+    public static Map<String, String> assignMatchIds(Result result, Data data) {
+        // The groups (each group is named after its voucher number)
+        Set<String> groupSet = new HashSet<>();
+        for (Link link : result.links) {
+            groupSet.add(link.group);
+        }
+        List<String> groups = new ArrayList<>(groupSet);
+
+        // Sort by the voucher's date, then by the voucher number
+        groups.sort((a, b) -> {
+            int byDate = groupDate(a, data).compareTo(groupDate(b, data));
+            if (byDate != 0) {
+                return byDate;
+            }
+            return a.compareTo(b);
+        });
+
+        Map<String, String> matchIds = new LinkedHashMap<>();
+        for (int i = 0; i < groups.size(); i++) {
+            String matchId = String.format(Locale.ROOT, "M%05d", i + 1);     // 1 -> M00001
+            matchIds.put(groups.get(i), matchId);
+        }
+        return matchIds;
+    }
+
+    /** The date of a group's voucher, as text ("9999" if there is none, so it sorts last). */
+    private static String groupDate(String group, Data data) {
+        Voucher v = data.vouchers.get(group);
+        if (v == null) {
+            return "9999";
+        }
+        return v.date.toString();
+    }
+
+    // =========================================================================
+    // matches.csv and exceptions.csv
+    // =========================================================================
+
+    /** Write matches.csv and exceptions.csv for one month. Returns {number of links, number of exceptions}. */
+    public static int[] writeMonth(Path folder, String month, Result result, Data data, Map<String, String> matchIds)
+            throws IOException {
+        Files.createDirectories(folder);
+        int linkCount = writeMatches(folder.resolve("matches.csv"), month, result, data, matchIds);
+        int exceptionCount = writeExceptions(folder.resolve("exceptions.csv"), month, result);
+        return new int[]{linkCount, exceptionCount};
+    }
+
+    private static int writeMatches(Path file, String month, Result result, Data data, Map<String, String> matchIds)
+            throws IOException {
+        // The links that belong to this month
+        List<Link> links = new ArrayList<>();
+        for (Link link : result.links) {
+            if (linkMonths(link, data).contains(month)) {
+                links.add(link);
+            }
+        }
+
+        // Sort: by match id; in a group the SAP links come before the bank links; then by ids
+        links.sort(Comparator.comparing((Link link) -> matchIds.get(link.group))
+                .thenComparingInt(link -> sapFirst(link))
+                .thenComparing(link -> link.leftId)
+                .thenComparing(link -> link.rightId));
+
+        List<List<String>> rows = new ArrayList<>();
+        for (Link link : links) {
+            rows.add(List.of(matchIds.get(link.group), link.leftSource, link.leftId, link.rightSource,
+                    link.rightId, link.matchType, confidenceText(link.confidence), link.reason));
+        }
+        Csv.write(file, MATCH_COLUMNS, rows);
+        return links.size();
+    }
+
+    private static int sapFirst(Link link) {
+        if (link.leftSource.equals("sap")) {
+            return 0;
+        }
+        return 1;
+    }
+
     /** The month(s) a link belongs to. */
     public static Set<String> linkMonths(Link link, Data data) {
         Set<String> months = new TreeSet<>();
-        if (link.leftSource.equals("tally")) months.add(Parse.monthKey(data.vouchers.get(link.leftId).date));
-        if (link.rightSource.equals("tally")) months.add(Parse.monthKey(data.vouchers.get(link.rightId).date));
-        if (link.rightSource.equals("bank") && link.leftSource.equals("tally")) {
+        if (link.leftSource.equals("tally")) {
+            months.add(Parse.monthKey(data.vouchers.get(link.leftId).date));
+        }
+        if (link.rightSource.equals("tally")) {
+            months.add(Parse.monthKey(data.vouchers.get(link.rightId).date));
+        }
+        if (link.leftSource.equals("tally") && link.rightSource.equals("bank")) {
             months.add(Parse.monthKey(data.bank.get(link.rightId).date));
         }
         return months;
     }
 
-    /**
-     * One match_id per payment group (a voucher with its invoices and bank lines),
-     * numbered M00001, M00002 ... in date order, so ids stay the same from run to run.
-     */
-    public static Map<String, String> assignMatchIds(Result res, Data data) {
-        Set<String> groups = new HashSet<>();
-        for (Link l : res.links) groups.add(l.group);
-        List<String> sorted = new ArrayList<>(groups);
-        sorted.sort(Comparator.comparing((String g) -> {
-            Voucher v = data.vouchers.get(g);
-            return v == null ? "9999" : v.date.toString();
-        }).thenComparing(g -> g));
-        Map<String, String> ids = new LinkedHashMap<>();
-        for (int i = 0; i < sorted.size(); i++) {
-            ids.put(sorted.get(i), String.format(java.util.Locale.ROOT, "M%05d", i + 1));
+    private static int writeExceptions(Path file, String month, Result result) throws IOException {
+        // The exceptions of this month
+        List<ExceptionItem> problems = new ArrayList<>();
+        for (ExceptionItem problem : result.exceptions.values()) {
+            if (Parse.monthKey(problem.recordDate).equals(month)) {
+                problems.add(problem);
+            }
         }
-        return ids;
-    }
 
-    /** Write matches.csv and exceptions.csv for one month into a folder. Returns [links, exceptions]. */
-    public static int[] writeMonth(Path folder, String month, Result res, Data data, Map<String, String> matchIds)
-            throws IOException {
-        Files.createDirectories(folder);
+        // Sort: by source (bank, sap, tally), then date, then record id
+        problems.sort(Comparator.comparing((ExceptionItem p) -> p.source)
+                .thenComparing(p -> p.recordDate)
+                .thenComparing(p -> p.recordId));
 
-        List<Link> links = new ArrayList<>();
-        for (Link l : res.links) {
-            if (linkMonths(l, data).contains(month)) links.add(l);
+        List<List<String>> rows = new ArrayList<>();
+        for (ExceptionItem problem : problems) {
+            rows.add(List.of(problem.source, problem.recordId, problem.type, problem.note));
         }
-        // by match id, SAP links before bank links, then by ids
-        links.sort(Comparator.comparing((Link l) -> matchIds.get(l.group))
-                .thenComparingInt(l -> l.leftSource.equals("sap") ? 0 : 1)
-                .thenComparing(l -> l.leftId)
-                .thenComparing(l -> l.rightId));
-        List<List<String>> matchRows = new ArrayList<>();
-        for (Link l : links) {
-            matchRows.add(List.of(matchIds.get(l.group), l.leftSource, l.leftId, l.rightSource, l.rightId,
-                    l.matchType, confidenceText(l.confidence), l.reason));
-        }
-        Csv.write(folder.resolve("matches.csv"), MATCH_COLUMNS, matchRows);
-
-        List<ExceptionItem> exceptions = new ArrayList<>();
-        for (ExceptionItem e : res.exceptions.values()) {
-            if (Parse.monthKey(e.recordDate).equals(month)) exceptions.add(e);
-        }
-        exceptions.sort(Comparator.comparing((ExceptionItem e) -> e.source)
-                .thenComparing(e -> e.recordDate)
-                .thenComparing(e -> e.recordId));
-        List<List<String>> exceptionRows = new ArrayList<>();
-        for (ExceptionItem e : exceptions) {
-            exceptionRows.add(List.of(e.source, e.recordId, e.type, e.note));
-        }
-        Csv.write(folder.resolve("exceptions.csv"), EXCEPTION_COLUMNS, exceptionRows);
-        return new int[]{links.size(), exceptions.size()};
+        Csv.write(file, EXCEPTION_COLUMNS, rows);
+        return problems.size();
     }
 
     /** 1.0 -> "1.0", 0.85 -> "0.85", 0.8 -> "0.8" */
-    static String confidenceText(double c) {
-        if (c == 1.0) return "1.0";
-        String s = java.math.BigDecimal.valueOf(c).stripTrailingZeros().toPlainString();
-        return s;
+    static String confidenceText(double confidence) {
+        if (confidence == 1.0) {
+            return "1.0";
+        }
+        return BigDecimal.valueOf(confidence).stripTrailingZeros().toPlainString();
     }
 
+    // =========================================================================
+    // mis_summary.json
+    // =========================================================================
+
     /** mis_summary.json: {"2026-07": {...figures...}, "2026-08": {...}} */
-    public static void writeMis(Path file, Map<String, Map<String, Object>> mis) throws IOException {
-        Files.writeString(file, Json.writePretty(mis, 2), StandardCharsets.UTF_8);
+    public static void writeMis(Path file, Map<String, Map<String, Object>> figuresByMonth) throws IOException {
+        Files.writeString(file, Json.writePretty(figuresByMonth, 2), StandardCharsets.UTF_8);
     }
 }

@@ -41,7 +41,7 @@ public final class Names {
         s = s.replaceAll("[^A-Z0-9 ]", " ");
         List<String> out = new ArrayList<>();
         for (String t : s.strip().split("\\s+")) {
-            if (!t.isEmpty() && !STOP_WORDS.contains(t) && !t.chars().allMatch(Character::isDigit)) {
+            if (!t.isEmpty() && !STOP_WORDS.contains(t) && !onlyDigits(t)) {
                 out.add(t);
             }
         }
@@ -51,16 +51,49 @@ public final class Names {
 
     /** Same word, or one is the start of the other (at least 3 letters): EDU ~ EDUCATIONAL. */
     private static boolean wordsMatch(String a, String b) {
-        if (a.equals(b)) return true;
-        String shorter = a.length() <= b.length() ? a : b;
-        String longer = a.length() <= b.length() ? b : a;
+        if (a.equals(b)) {
+            return true;
+        }
+        String shorter = a;
+        String longer = b;
+        if (a.length() > b.length()) {
+            shorter = b;
+            longer = a;
+        }
         return shorter.length() >= 3 && longer.startsWith(shorter);
+    }
+
+    private static boolean onlyDigits(String word) {
+        for (char c : word.toCharArray()) {
+            if (!Character.isDigit(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean onlyLetters(String word) {
+        for (char c : word.toCharArray()) {
+            if (!Character.isLetter(c)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean hasDigit(String word) {
+        for (char c : word.toCharArray()) {
+            if (Character.isDigit(c)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** If "RMC" is the initials of words in the other name, how many words it covers (else 0). */
     private static int acronymHits(String acronym, List<String> words) {
         if (acronym.length() < 2 || acronym.length() > 5) return 0;
-        if (!acronym.chars().allMatch(Character::isLetter)) return 0;
+        if (!onlyLetters(acronym)) return 0;
         StringBuilder initials = new StringBuilder();
         for (String w : words) initials.append(w.charAt(0));
         if (initials.indexOf(acronym) >= 0) return acronym.length();
@@ -124,7 +157,10 @@ public final class Names {
         while (common < ca.length() && common < cb.length() && ca.charAt(common) == cb.charAt(common)) {
             common++;
         }
-        double joinedScore = common >= 6 ? (double) common / Math.min(ca.length(), cb.length()) : 0.0;
+        double joinedScore = 0.0;
+        if (common >= 6) {                      // at least 6 letters the same from the start
+            joinedScore = (double) common / Math.min(ca.length(), cb.length());
+        }
 
         // 3) the first word carries most of the identity: penalise a mismatch there
         boolean firstOk = wordsMatch(ta.get(0), tb.get(0))
@@ -165,7 +201,10 @@ public final class Names {
         if (m.find()) {
             String[] nameAndRefs = splitNameAndRefs(m.group(3));
             String type = m.group(1).toUpperCase(Locale.ROOT);
-            String kind = type.contains("PAID") || type.equals("CHQ") ? "chq" : "clg";
+            String kind = "clg";                // clearing
+            if (type.contains("PAID") || type.equals("CHQ")) {
+                kind = "chq";                   // cheque
+            }
             return new BankDescription(kind, nameAndRefs[0], m.group(2), nameAndRefs[1]);
         }
         String u = d.toUpperCase(Locale.ROOT);
@@ -180,13 +219,15 @@ public final class Names {
 
     /** "TUNGABHADRA BUILDERS L INV 2103 INV 2140" -> ["TUNGABHADRA BUILDERS L", "INV 2103 INV 2140"] */
     private static String[] splitNameAndRefs(String rest) {
-        String[] words = rest.strip().isEmpty() ? new String[0] : rest.strip().split("\\s+");
+        String[] words = new String[0];
+        if (!rest.strip().isEmpty()) {
+            words = rest.strip().split("\\s+");
+        }
         int cut = words.length;
         for (int i = 0; i < words.length; i++) {
             String w = words[i];
             String upper = w.toUpperCase(Locale.ROOT);
-            boolean hasDigit = w.chars().anyMatch(Character::isDigit);
-            if (hasDigit || upper.equals("INV") || upper.equals("INV-") || upper.equals("BILL") || upper.equals("REF")) {
+            if (hasDigit(w) || upper.equals("INV") || upper.equals("INV-") || upper.equals("BILL") || upper.equals("REF")) {
                 cut = i;
                 break;
             }

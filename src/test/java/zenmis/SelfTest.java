@@ -83,9 +83,9 @@ public final class SelfTest {
                     "different party");
         });
         test("references in narrations", () -> {
-            assertEquals(List.of("INV2113"), Reconciler.narrationRefs("against Inv 2113, TDS deducted"), "invoice");
-            assertEquals(List.of("SBC8972627"), Reconciler.narrationRefs("against bill no SBC/897/26-27"), "bill");
-            assertEquals(List.of("INV2103", "INV2140"), Reconciler.narrationRefs("INV 2103 & 2140"), "two invoices");
+            assertEquals(List.of("INV2113"), Helpers.narrationRefs("against Inv 2113, TDS deducted"), "invoice");
+            assertEquals(List.of("SBC8972627"), Helpers.narrationRefs("against bill no SBC/897/26-27"), "bill");
+            assertEquals(List.of("INV2103", "INV2140"), Helpers.narrationRefs("INV 2103 & 2140"), "two invoices");
         });
 
         // ---------------------------------------------------------------- full pipeline
